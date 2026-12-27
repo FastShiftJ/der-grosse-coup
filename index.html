@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Der große Coup</title>
+<meta name="claude:search" content="Ein 3D-Schleichspiel von schräg oben im Comic-Stil, auf Deutsch. Man plant einen Einbruch in ein erfundenes Museum, wählt drei von sechs Teammitgliedern oder spielt online mit bis zu vier Leuten und einen Eingang, trickst Wachen, Kameras und Laser aus, knackt einen Tresor und stiehlt einen riesigen Diamanten. Ohne Waffen. Petrolfarbene Nacht, oranger Akzent, Sterne für Zeit, Beute und Unsichtbarkeit. Heist- und Stealth-Game für Tastatur, Maus und Touch.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Rubik:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="css/spiel.css">
+</head>
+<body data-seite="laden">
+<canvas id="buehne" tabindex="0" aria-label="Spielfeld"></canvas>
+<div id="alarmrand"></div>
+<div id="schilder" aria-hidden="true"></div>
+
+<section id="laden" class="seite"><p class="logo">Der große Coup</p><div class="balken"><i id="ladebalken"></i></div><p id="ladetext">Das Museum wird abgeschlossen …</p></section>
+
+<section id="titel" class="seite">
+  <div class="teilen"><claude-people></claude-people><claude-comment></claude-comment><claude-share></claude-share></div>
+  <div class="titelblock">
+    <p class="studio">Fast-Shift_J Studios zeigt</p>
+    <h1>Der große Coup</h1>
+    <p class="vorspann">Drei Leute, ein Museum, ein Diamant so groß wie ein Medizinball. Ohne Waffen, nur mit Tricks.</p>
+    <nav>
+      <button id="weiterspielen" class="haupt" hidden>Einbruch fortsetzen</button>
+      <button id="neu" class="haupt">Coup planen</button>
+      <button id="gemeinsam">Zusammen einbrechen</button>
+      <div class="reihe"><button id="tHilfe">So geht’s</button><button id="tEinst">Einstellungen</button></div>
+    </nav>
+    <p id="rekord" class="rekord"></p>
+  </div>
+</section>
+
+<section id="planung" class="seite">
+  <header><button id="pZurueck" class="rund" aria-label="Zurück zum Titel"></button><h2>Der Plan</h2><div id="schichten" class="wahl" role="radiogroup" aria-label="Schwierigkeit"></div></header>
+  <div class="plantisch">
+    <div class="papier"><div id="grundriss"></div>
+      <div id="eingaenge" class="eingaenge" role="radiogroup" aria-label="Eingang"></div>
+      <p id="planinfo" class="planinfo" aria-live="polite"></p></div>
+    <div class="besetzung"><h3 id="teamzahl">Wähle drei Leute</h3><div id="teamkarten" class="teamkarten"></div><div id="steckbrief" class="steckbrief" aria-live="polite"></div></div>
+  </div>
+  <footer><p id="ratschlag"></p><button id="los" class="haupt">Einbrechen</button></footer>
+</section>
+
+<section id="gruppe" class="seite">
+  <header><button id="gZurueck" class="rund" aria-label="Zurück"></button><h2>Die Bande</h2><div id="gSchichten" class="wahl" role="radiogroup" aria-label="Schwierigkeit"></div></header>
+  <div id="gEintritt"><div class="tafel">
+    <label for="gName">Dein Name<input id="gName" class="feld" type="text" maxlength="16" placeholder="Spieler" autocomplete="nickname"></label>
+    <button id="gErstellen" class="haupt">Raum eröffnen</button>
+    <p class="oder">oder mit einem Raumcode beitreten</p>
+    <form id="gForm"><input id="gCode" class="feld code" type="text" maxlength="4" placeholder="ABCD" aria-label="Raumcode, vier Zeichen" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="gBeitreten">Beitreten</button></form>
+    <p id="gFehler" role="alert"></p>
+  </div></div>
+  <div id="gRaum" class="plantisch" hidden>
+    <div class="papier"><div id="gPlan"></div><div id="gEingaenge" class="eingaenge" role="radiogroup" aria-label="Eingang"></div><p id="gInfo" class="planinfo" aria-live="polite"></p></div>
+    <div class="besetzung">
+      <div class="einladung"><p>Raumcode <b id="gRaumcode"></b></p><button id="gLink">Link kopieren</button><input id="gLinkfeld" class="feld" readonly aria-label="Einladungslink"></div>
+      <label for="gName2">Dein Name<input id="gName2" class="feld" type="text" maxlength="16" placeholder="Spieler" autocomplete="nickname"></label>
+      <h3>Wähle deine Figur</h3><div id="gKarten" class="teamkarten"></div><div id="gSteckbrief" class="steckbrief" aria-live="polite"></div>
+    </div>
+  </div>
+  <footer hidden><p id="gStatus" role="status"></p><button id="gLos" class="haupt">Einbrechen</button></footer>
+</section>
+
+<section id="hud" class="seite">
+  <div class="oben">
+    <div class="werte"><span id="hZeit" class="zeit">0:00</span><span id="hBeute">0 €</span><span id="hWach" title="Wachsamkeit"></span></div>
+    <p id="hZiel" aria-live="polite"></p>
+    <div class="knoepfe"><button id="bPlan" class="rund" aria-label="Plan ansehen (M)"></button><button id="bTon" class="rund" aria-label="Ton an oder aus (T)"></button><button id="bPause" class="rund" aria-label="Pause (P)"></button></div>
+  </div>
+  <div id="flucht" hidden><b id="fluchtzeit"></b><div class="balken"><i id="fluchtbalken"></i></div><span id="fluchttext"></span></div>
+  <div id="leute"></div>
+  <div id="taschen"></div>
+  <div id="wegweiser" hidden><i></i><span></span></div>
+  <button id="prompt" hidden><kbd>E</kbd><span></span><i></i></button>
+  <p id="meldung" role="status" hidden></p>
+  <div id="stick"><i></i></div>
+  <div id="tasten">
+    <button id="aPfeif" class="k"></button><button id="aFolge" class="k"></button><button id="aSchleich" class="k"></button><button id="aRenn" class="k"></button>
+    <button id="aKann" class="g"></button><button id="aTu" class="g haupt"></button>
+  </div>
+</section>
+
+<section id="codefeld" class="blende"><div class="tafel"><h2>Türcode</h2><p id="codehinweis"></p><output id="codeanzeige"></output><div id="codetasten"></div><button class="zu">Zurück</button></div></section>
+<section id="tresorfeld" class="blende"><div class="tafel breit"><h2>Die Tresortür</h2><p id="tresorhinweis"></p><div class="tresor"><svg id="ringe" viewBox="-110 -118 220 228" role="img" aria-label="Drei Tresorringe"></svg><div id="ringtasten"></div></div><button class="zu">Zurück</button></div></section>
+<section id="planblick" class="blende"><div class="papier gross"><h2>Grundriss</h2><div id="planbild"></div><p id="planblickinfo" class="planinfo"></p><button class="zu haupt">Weiter</button></div></section>
+<section id="pause" class="blende"><div class="tafel"><h2 id="pTitel">Pause</h2><p id="pText">Dein Stand ist gesichert.</p><button id="zWeiter" class="haupt">Weiter</button><button id="zPlan">Plan ansehen</button><button id="zHilfe">So geht’s</button><button id="zEinst">Einstellungen</button><button id="zNeu">Neu beginnen</button><button id="zTitel">Zum Titel</button></div></section>
+<section id="einstellungen" class="blende"><div class="tafel"><h2>Einstellungen</h2>
+  <label for="eMusik">Musik<input id="eMusik" type="range" min="0" max="100"></label><label for="eEffekt">Geräusche<input id="eEffekt" type="range" min="0" max="100"></label>
+  <label for="eStumm" class="schalter">Ton ganz aus<input id="eStumm" type="checkbox"></label><label for="eSparsam" class="schalter">Sparsame Grafik<input id="eSparsam" type="checkbox"></label><label for="eTipps" class="schalter">Tipps im Spiel<input id="eTipps" type="checkbox"></label>
+  <button id="eLoeschen">Fortschritt löschen</button><button class="zu haupt">Fertig</button></div></section>
+<section id="hilfe" class="blende"><div class="tafel breit"><h2>So geht’s</h2><div class="hilfe" id="hilfetext"></div><button class="zu haupt">Verstanden</button></div></section>
+<section id="ergebnis" class="blende"><article class="zeitung"><p class="kopf"><span>Der Valpurner Bote</span><span id="zAusgabe"></span></p><h2 id="zSchlag"></h2><div id="zBild"></div><p id="zText"></p><div id="zSterne"></div><p id="zRekord"></p><div class="reihe"><button id="rNochmal" class="haupt">Nochmal</button><button id="rPlan">Neuer Plan</button><button id="rTitel">Zum Titel</button></div></article></section>
+
+<script src="js/lib/three.min.js"></script>
+<script src="js/karte.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/ton.js"></script>
+<script src="js/figuren.js"></script>
+<script src="js/welt.js"></script>
+<script src="js/plan.js"></script>
+<script src="js/core/emitter.js"></script>
+<script src="js/net/relaySocket.js"></script>
+<script src="js/net/room.js"></script>
+<script src="js/net/puppet.js"></script>
+<script src="js/net/codec.js"></script>
+<script src="js/net/hostSession.js"></script>
+<script src="js/net/remoteSession.js"></script>
+<script src="js/net/party.js"></script>
+<script src="js/spiel.js"></script>
+<script src="js/gruppe.js"></script>
+</body>
+</html>
