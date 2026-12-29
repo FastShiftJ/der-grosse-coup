@@ -1,6 +1,6 @@
 /* Der große Coup – Spielregeln. Läuft ohne Grafik; die Oberfläche liest den Zustand und holt Ereignisse aus sim.ereignisse. */
 (() => {
-const Coup = globalThis.Coup, K = Coup.Karte, { B, H, fest, hoch, nieder } = K;
+const Coup = globalThis.Coup, { B, H, team: TEAM, schichten: SCHICHTEN } = Coup.Karte;   // Rastermaß, Team und Schichten gelten für alle Orte
 const rd = Math.round, hyp = Math.hypot, PI = Math.PI;
 const winkelDiff = (a, b) => { let d = (a - b) % (2 * PI); if (d > PI) d -= 2 * PI; if (d < -PI) d += 2 * PI; return d; };
 const klemme = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -12,20 +12,23 @@ const TEMPO = { schleich: 1.55, geh: 2.7, renn: 4.5 };
 const RADIUS = .27, GITTER_NACH = 25;
 const STERNZEIT = [600, 390, 240];                                    // 1, 2, 3 Sterne
 const STERNBEUTE = [150000, 450000, 800000];
-const PERSOENLICH = new Set(['hinweis', 'codefeld', 'tresorfeld', 'abbruch', 'werkelt', 'folgen', 'wirkungEnde']);   // gehen nur die Person an, die es ausgelöst hat
+const WALZE = { zeichen: 6, tempo: [1.5, 1.9, 2.3], klick: .55 };   // Walzenschloss: Zeichen je Umlauf, Zeichen je Sekunde. Zeichen 0 ist das Schwein
+const BLIND = new Set(['schlaf', 'kuschel']);                         // Wachen, die gerade nichts sehen
 
 class Sim {
   constructor(o) {
     this.o = { team: o.team.slice(), eingang: o.eingang, schicht: o.schicht, saat: o.saat ?? (Math.random() * 1e9 | 0) };
     /* Mehrspieler: Jede Figur hat eine Person (m.spieler, 0 = Gastgeber) oder wird vom Rechner geführt (null). ferne: Nummer → Mitspieler am Netz */
     this.mehr = !!o.mehr; if (this.mehr) this.o.mehr = true; this.ferne = new Map(); this.fuer = null; this.schauNr = -1;
-    this.regel = K.schichten[o.schicht];
+    if (o.ort && o.ort !== 'museum') this.o.ort = o.ort; if (o.tag) this.o.tag = o.tag;
+    const K = this.K = Coup.karteVon(o.ort); this.schatz = K.schatz; this.stat = {};
+    this.regel = SCHICHTEN[o.schicht];
     this.zufall = zufallAus(this.o.saat);
     this.ereignisse = [];
     this.zeit = 0; this.ende = null; this.alarm = null; this.funk = null;
     this.gesichtet = 0; this.spuren = 0; this.wachsam = 0;
     this.hatSchluessel = this.hatReplik = this.kenntCode = this.diamantWeg = this.tauschOk = false;
-    this.stromAus = 0; this.pultAus = 0; this.plattenAus = 0; this.gitterZu = false;
+    this.stromAus = 0; this.pultAus = 0; this.plattenAus = 0; this.gitterZu = false; this.horn = 0;
     const ziffern = [1,2,3,4,5,6,7,8,9].sort(() => this.zufall() - .5);
     this.code = ziffern.slice(0, 4).join('');
     this.fehlversuche = 0; this.sperre = 0;
@@ -37,18 +40,23 @@ class Sim {
     this.dinge = K.dinge.map(d => ({ ...d, weg: false, t: 0 }));
     this.affen = []; this.tritte = []; this.trittNr = 0;
     this.kameras = K.kameras.filter(k => (k.ab || 0) <= o.schicht).map((k, i) => ({ ...k, basis: k.winkel * PI / 180, blick: k.winkel * PI / 180, schwenkR: k.schwenk * PI / 180, meter: 0, aus: 0, phase: i * 1.7 }));
-    this.laser = K.laser.map(l => ({ ...l, gehackt: 0, blinkt: !!l.an, aktivJetzt: true }));
+    this.laser = K.laser.filter(l => (l.ab || 0) <= o.schicht).map(l => ({ ...l, gehackt: 0, blinkt: !!l.an, aktivJetzt: true }));
     this.laserFeld = {};
     this.laser.forEach(l => { for (let z = l.z0; z <= l.z1; z++) for (let x = l.x0; x <= l.x1; x++) (this.laserFeld[z * B + x] ||= []).push(l); });
     const e = K.eingaenge.find(e => e.id === o.eingang);
-    this.team = o.team.map((id, i) => ({ ...K.team.find(t => t.id === id), nr: i, x: e.start[i][0], z: e.start[i][1], blick: 0, zustand: 'frei', schleich: false, renn: false, tempo: 0,
-      beute: [], diamant: false, pfad: null, danach: null, tut: null, cd: 0, wirkt: 0, nass: o.eingang === 'kanal' ? 12 : 0, schritt: 0, schutz: 0, entdeckt: 0, folgeT: 0, spieler: null, folgt: -1, sprung: 0 }));
+    this.team = o.team.map((id, i) => ({ ...TEAM.find(t => t.id === id), nr: i, x: e.start[i][0], z: e.start[i][1], blick: 0, zustand: 'frei', schleich: false, renn: false, tempo: 0,
+      beute: [], diamant: false, pfad: null, danach: null, tut: null, cd: 0, wirkt: 0, nass: e.nass ? 12 : 0, schritt: 0, schutz: 0, entdeckt: 0, folgeT: 0, spieler: null, folgt: -1, sprung: 0 }));
     this.aktivNr = 0; this.folgen = false;
     this.wachen = K.wachen.filter(w => (w.ab || 0) <= o.schicht).map(w => {
       const g = { ...w, weg: w.weg.map(p => p.slice()), wp: 0, x: w.weg[0][0], z: w.weg[0][1], zustand: 'runde', meter: 0, pfad: null, warte: 0, tempo: 0, schritt: 0, ziel: null, sieht: null, pfiff: 0, blind: 0, suchT: 0, spurId: 0, uhr: this.zufall() * 6, basis: 0, neu: 0 };
       g.basis = g.blick = w.sitzt ? w.blick * PI / 180 : Math.atan2(g.weg[1 % g.weg.length][1] - g.z, g.weg[1 % g.weg.length][0] - g.x);
+      if (w.schlaeft) g.zustand = 'schlaf';
       return g;
     });
+    this.tresorTuer = this.tueren.find(t => t.art === 'tresor'); this.kasten = K.dinge.find(d => d.id === 'kasten');
+    this.walzen = [0, 0, 0]; this.walzPhase = [0, 0, 0];
+    if (K.tresor.schloss === 'walzen') this.walzPhase = this.walzPhase.map(() => this.zufall() * WALZE.zeichen);
+    this.roboter = K.roboter.filter(q => (q.ab || 0) <= o.schicht).map(q => ({ ...q, x: q.weg[0][0], z: q.weg[0][1], wp: 1, blick: 0, aus: 0, ruf: 0, warte: 0 }));
   }
   get aktiv() { return this.team[this.aktivNr]; }
   /* Figur, der die Kamera folgt: Wer schon draußen ist, schaut den anderen zu */
@@ -56,7 +64,7 @@ class Sim {
     const a = this.aktiv, da = m => m && m.zustand !== 'raus'; if (!this.mehr || da(a)) return a;
     return da(this.team[this.schauNr]) ? this.team[this.schauNr] : this.team.find(m => m.spieler != null && da(m)) || this.team.find(da) || a;
   }
-  melde(typ, d) { this.ereignisse.push(this.fuer == null ? { typ, ...d } : { typ, ...d, von: this.fuer }); }
+  melde(typ, d) { this.stat[typ] = (this.stat[typ] || 0) + 1; this.ereignisse.push(this.fuer == null ? { typ, ...d } : { typ, ...d, von: this.fuer }); }
   /* Führt f im Namen von m aus, damit Hinweise bei der richtigen Person landen */
   als(m, f) { const v = this.fuer; this.fuer = m.nr; try { return f(); } finally { this.fuer = v; } }
   gesteuert(m) { return this.mehr ? m.spieler != null : m === this.aktiv; }
@@ -65,13 +73,13 @@ class Sim {
 
   /* ---------- Raster ---------- */
   undurchsichtig(x, z) {
-    if (x < 0 || z < 0 || x >= B || z >= H || hoch[z][x]) return true;
+    if (x < 0 || z < 0 || x >= B || z >= H || this.K.hoch[z][x]) return true;
     const t = this.tuerBei[z * B + x]; return !!t && t.auf < .5;
   }
   /* Entfernung bis zum ersten Sichthindernis */
   strahl(x, z, dx, dz, max, geduckt) {
     let cx = Math.floor(x + .5), cz = Math.floor(z + .5);
-    const sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1, ix = Math.abs(1 / (dx || 1e-9)), iz = Math.abs(1 / (dz || 1e-9));
+    const { nieder } = this.K, sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1, ix = Math.abs(1 / (dx || 1e-9)), iz = Math.abs(1 / (dz || 1e-9));
     let tx = (dx > 0 ? cx + .5 - x : x - cx + .5) * ix, tz = (dz > 0 ? cz + .5 - z : z - cz + .5) * iz, t = 0;
     for (let i = 0; i < 60; i++) {
       if (tx < tz) { t = tx; tx += ix; cx += sx; } else { t = tz; tz += iz; cz += sz; }
@@ -82,7 +90,7 @@ class Sim {
   }
   freieSicht(ax, az, bx, bz, geduckt) { const d = hyp(bx - ax, bz - az); return d < .05 || this.strahl(ax, az, (bx - ax) / d, (bz - az) / d, d, geduckt) >= d - .001; }
   begehbar(x, z, wache) {
-    if (x < 0 || z < 0 || x >= B || z >= H || fest[z][x]) return false;
+    if (x < 0 || z < 0 || x >= B || z >= H || this.K.fest[z][x]) return false;
     const t = this.tuerBei[z * B + x]; if (!t) return true;
     if (t.art === 'aussen' || (t.art === 'tresor' && wache)) return false;
     return wache ? t.keil <= 0 : !t.zu;
@@ -100,7 +108,7 @@ class Sim {
     const s = this.naechstesFeld(ax, az, wache), e = this.naechstesFeld(bx, bz, wache); if (!s || !e) return null;
     const N = B * H, g = new Float32Array(N).fill(1e9), von = new Int16Array(N).fill(-1), zu = new Uint8Array(N), offen = [];
     const S = s[1] * B + s[0], E = e[1] * B + e[0]; g[S] = 0; offen.push([0, S]);
-    const innen = K.raumBei(s[0], s[1])?.id, vonInnen = (x, z) => { const t = this.tuerBei[z * B + x]; return !!t && t.zu && !!t.frei && t.frei === innen; };   // geht von dieser Seite auf
+    const innen = this.K.raumBei(s[0], s[1])?.id, vonInnen = (x, z) => { const t = this.tuerBei[z * B + x]; return !!t && t.zu && !!t.frei && t.frei === innen; };   // geht von dieser Seite auf
     const sperrt = (x, z) => !(this.begehbar(x, z, wache) || (!wache && vonInnen(x, z))) || (!wache && (this.laserFeld[z * B + x] || []).some(l => !l.blinkt && this.laserAn(l)));
     while (offen.length) {
       let bi = 0; for (let i = 1; i < offen.length; i++) if (offen[i][0] < offen[bi][0]) bi = i;
@@ -132,11 +140,11 @@ class Sim {
   schritt(dt, ein) {
     if (this.ende) return;
     this.zeit += dt;
-    for (const k of ['stromAus', 'pultAus', 'plattenAus', 'sperre']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
+    for (const k of ['stromAus', 'pultAus', 'plattenAus', 'sperre', 'horn']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
     this.stepLaser(dt); this.stepTueren(dt); this.stepLaerm(dt);
     for (const m of this.team) this.als(m, () => this.stepMitglied(m, dt, m === this.aktiv ? ein : null));
     for (const g of this.wachen) this.stepWache(g, dt);
-    this.stepKameras(dt);
+    this.stepKameras(dt); this.stepRoboter(dt); this.stepPetze(dt);
     this.tritte = this.tritte.filter(t => (t.t += dt) < 28);
     if (this.alarm) {
       const vorher = this.alarm.rest; this.alarm.rest -= dt; this.alarm.t += dt;
@@ -160,7 +168,7 @@ class Sim {
       let jemand = false;
       for (const m of this.team) if (m.zustand === 'frei' || m.zustand === 'decke') {
         const d = hyp(m.x - t.x, m.z - t.z);
-        if (t.zu && t.frei && !this.spiegel && d < 1.25 && K.raumBei(m.x, m.z)?.id === t.frei) { t.zu = false; this.melde('schlossauf', { x: t.x, z: t.z, text: 'Von innen offen' }); }
+        if (t.zu && t.frei && !this.spiegel && d < 1.25 && this.K.raumBei(m.x, m.z)?.id === t.frei) { t.zu = false; this.melde('schlossauf', { x: t.x, z: t.z, text: 'Von innen offen' }); }
         if (!t.zu && d < 1.1 && (m.tempo > .1 || d < .6)) jemand = true;
       }
       if (t.art !== 'tresor' && t.keil <= 0) for (const g of this.wachen) if (hyp(g.x - t.x, g.z - t.z) < 1.15 && (g.tempo > .1 || hyp(g.x - t.x, g.z - t.z) < .6)) jemand = true;
@@ -180,17 +188,19 @@ class Sim {
   /* Geräusch: Wände dämpfen. max begrenzt, wie viele Wachen losgehen */
   geraeusch(x, z, r, art, max = 9) {
     this.melde('geraeusch', { x, z, r, art });
+    if (this.horn > 0 && art !== 'horn') return;      // Das Nebelhorn übertönt alles
     const hoerer = [];
     for (const g of this.wachen) {
       if (g.zustand === 'jagd' || this.alarm) continue;
-      const d = hyp(g.x - x, g.z - z), eff = this.freieSicht(g.x, g.z, x, z) ? r : r * .72;
+      const d = hyp(g.x - x, g.z - z), eff = (this.freieSicht(g.x, g.z, x, z) ? r : r * .72) * (g.zustand === 'schlaf' ? .75 : 1);
       if (d < eff) hoerer.push([d, g]);
     }
     hoerer.sort((a, b) => a[0] - b[0]);
     let n = 0;
     for (const [, g] of hoerer) {
       if (g.zustand === 'neugierig' && g.ziel && hyp(g.ziel[0] - x, g.ziel[1] - z) < 2.5) { n++; g.ziel = [x, z]; continue; }
-      if (n >= max) break; n++;
+      if (g.zustand === 'kuschel') continue; if (n >= max) break; n++;
+      if (g.zustand === 'schlaf') { this.wecke(g, x, z); continue; }
       this.neugierig(g, x, z, art === 'schritt' || art === 'glas' ? 'Hm? Wer da?' : 'Was ist da los?');
     }
   }
@@ -198,6 +208,33 @@ class Sim {
     if (g.zustand === 'jagd') return;
     if (g.zustand !== 'neugierig') { this.melde('blase', { g: g.id, text, art: 'frage' }); g.warte = .55; }
     g.zustand = 'neugierig'; g.ziel = [x, z]; g.pfad = null; g.festT = 0;
+  }
+
+  /* Der Kapitän schreckt hoch, schaut sich um und schläft später wieder ein */
+  wecke(g, x, z) { g.zustand = 'runde'; g.wachT = 14; g.basis = Math.atan2(z - g.z, x - g.x); this.melde('blase', { g: g.id, text: 'Hä? Land in Sicht?', art: 'frage' }); }
+
+  /* ---------- Roboter und Papagei ---------- */
+  stepRoboter(dt) {
+    for (const q of this.roboter) {
+      if (q.aus > 0) { q.aus -= dt; continue; }
+      if (q.ruf > 0) q.ruf -= dt;
+      this.tritte = this.tritte.filter(t => hyp(t.x - q.x, t.z - q.z) > .55);
+      const m = q.ruf <= 0 && !this.alarm && this.team.find(m => m.zustand === 'frei' && m.schutz <= 0 && hyp(m.x - q.x, m.z - q.z) < 1.3 && this.freieSicht(q.x, q.z, m.x, m.z));
+      if (m) { q.ruf = 7; q.warte = 1.6; q.blick = Math.atan2(m.z - q.z, m.x - q.x); this.melde('robo', { x: q.x, z: q.z, m: m.nr }); this.geraeusch(q.x, q.z, 11, 'ding', 2); }
+      if (q.warte > 0) { q.warte -= dt; continue; }
+      const p = q.weg[q.wp], dx = p[0] - q.x, dz = p[1] - q.z, d = hyp(dx, dz);
+      if (d < .06) { q.wp = (q.wp + 1) % q.weg.length; continue; }
+      const w = winkelDiff(Math.atan2(dz, dx), q.blick); q.blick += klemme(w, -2.6 * dt, 2.6 * dt);
+      if (Math.abs(w) < .25) { const s = Math.min(d, 1.05 * dt); q.x += dx / d * s; q.z += dz / d * s; }
+    }
+  }
+  /* Papagei Petze: Wer in seinem Raum läuft statt zu schleichen, wird lauthals verraten */
+  stepPetze(dt) {
+    for (const p of this.dinge) if (p.art === 'petze' && !p.weg) {
+      if (p.cd > 0) { p.cd -= dt; continue; } if (this.alarm) continue;
+      const hier = this.K.raumBei(p.x, p.z), m = this.team.find(m => m.zustand === 'frei' && m.tempo > .3 && !(m.schleich && !m.renn) && hyp(m.x - p.x, m.z - p.z) < 6 && this.K.raumBei(m.x, m.z) === hier);
+      if (m) { p.cd = 7; this.melde('petze', { x: p.x, z: p.z }); this.geraeusch(p.x, p.z, 12, 'ding', 3); }
+    }
   }
 
   /* ---------- Team ---------- */
@@ -271,7 +308,7 @@ class Sim {
     m.schutz = 1.2; this.melde('laser', { x: m.x, z: m.z });
     if (this.regel.laserAlarm) this.alarmAn('Laser berührt!', m); else { this.gesichtet++; l.gehackt = 3; this.geraeusch(m.x, m.z, 15, 'glas', 2); this.melde('hinweis', { text: 'Laser berührt. In der ruhigen Schicht kommt nur jemand nachsehen.' }); }
   }
-  ausgaenge() { return K.eingaenge.map(e => ({ ...e, offen: !(e.id === 'haupt' && this.gitterZu) && !(e.id === 'dach' && !this.team.some(m => m.id === 'gecko')) })); }
+  ausgaenge() { return this.K.eingaenge.map(e => ({ ...e, offen: !(e.gitter && this.gitterZu) && !(e.nur && !this.team.some(m => m.id === e.nur)) })); }
   raus(m) { m.zustand = 'raus'; m.pfad = m.tut = null; this.melde('raus', { m: m.nr, x: m.x, z: m.z }); if (!this.mehr && m === this.aktiv) this.naechster(); }
   passt(x, z) {
     for (const [dx, dz] of [[RADIUS, 0], [-RADIUS, 0], [0, RADIUS], [0, -RADIUS], [.19, .19], [-.19, .19], [.19, -.19], [-.19, -.19]]) if (!this.begehbar(rd(x + dx), rd(z + dz))) return false;
@@ -292,9 +329,9 @@ class Sim {
     }
   }
   tritt(m, stumm) {
-    const bx = rd(m.x), bz = rd(m.z), bl = K.belag[bz]?.[bx] || 0;
-    let r = stumm || (m.schleich && !m.renn) ? 0 : m.renn ? (m.id === 'turbo' ? 2.6 : 7) : 2.5; if (bl === 1) r *= .5;
-    this.melde('schritt', { m: m.nr, x: m.x, z: m.z, r, nass: bl === 2 });
+    const bx = rd(m.x), bz = rd(m.z), bl = this.K.belag[bz]?.[bx] || 0, knarz = bl === 4 && !stumm;
+    let r = stumm || (m.schleich && !m.renn) ? 0 : m.renn ? (m.id === 'turbo' ? 2.6 : 7) : 2.5; if (bl === 1) r *= .5; if (m.klein) r *= .7; if (knarz) r = m.renn ? 8.5 : r ? 6 : 3.2;
+    this.melde('schritt', { m: m.nr, x: m.x, z: m.z, r, nass: bl === 2, knarz });
     if (r > 1.5) this.geraeusch(m.x, m.z, r, 'schritt', 2);
     this.abdruck(m, bl);
   }
@@ -365,7 +402,7 @@ class Sim {
   /* ---------- Aktionen am Ort ---------- */
   /* Alle Möglichkeiten für ein Mitglied; nur in Reichweite, wenn nah = true */
   aktionen(m, nah = true) {
-    const l = [], hier = K.raumBei(m.x, m.z)?.id;
+    const l = [], K = this.K, X = K.text, hier = K.raumBei(m.x, m.z)?.id;
     const dazu = (key, x, z, text, dauer, tu, mehr = {}) => {
       if (nah) { const d = hyp(m.x - x, m.z - z); if (d > (mehr.reich || 1.45)) return; if (!mehr.tuer && hier && K.raumBei(x, z)?.id !== hier) return; mehr.d = d; }
       l.push({ key, x, z, text, dauer, tu, ...mehr });
@@ -378,42 +415,43 @@ class Sim {
       if (t.art === 'schloss') {
         if (this.hatSchluessel) dazu(t.id, t.x, t.z, 'Aufschließen', .8, auf('Klack!'), T);
         else if (m.id === 'klick') dazu(t.id, t.x, t.z, 'Schloss knacken', 1.8, auf('Knack!'), T);
-        else dazu(t.id, t.x, t.z, 'Abgeschlossen', 0, () => this.melde('hinweis', { text: 'Abgeschlossen. Der Schlüssel hängt im Heizkeller, Klick knackt das Schloss auch so.' }), { ...T, nein: 1 });
+        else dazu(t.id, t.x, t.z, 'Abgeschlossen', 0, () => this.melde('hinweis', { text: X.schloss }), { ...T, nein: 1 });
       } else if (t.art === 'code') {
         if (m.id === 'pixel') dazu(t.id, t.x, t.z, 'Codeschloss hacken', 2.4, auf('Piep!'), T);
         else dazu(t.id, t.x, t.z, 'Türcode eingeben', 0, () => this.melde('codefeld', { id: t.id }), T);
       } else dazu(t.id, t.x, t.z, 'Tresor öffnen', 0, () => this.melde('tresorfeld', {}), T);
     }
-    const max = m.id === 'turbo' ? 5 : 3;
+    const max = m.id === 'turbo' ? 5 : m.klein ? 1 : 3, leise = m.id === 'klick' || m.id === 'abra';
     for (const b of this.beute) if (!b.weg) {
-      if (m.beute.length >= max) dazu(b.id, b.x, b.z, 'Hände voll', 0, () => this.melde('hinweis', { text: `${m.name} trägt schon ${max} Stücke.` }), { nein: 1 });
-      else dazu(b.id, b.x, b.z, `${b.name} nehmen`, b.glas ? (m.id === 'klick' ? 1 : 2.2) : 1, () => {
+      if (m.beute.length >= max) dazu(b.id, b.x, b.z, 'Hände voll', 0, () => this.melde('hinweis', { text: m.klein ? `${m.name} hat die Schnauze voll. Mehr passt nicht hinein.` : `${m.name} trägt schon ${max} Stücke.` }), { nein: 1 });
+      else dazu(b.id, b.x, b.z, `${b.name} nehmen`, b.glas ? (leise ? 1 : 2.2) : 1, () => {
         b.weg = true; m.beute.push(b.id); this.melde('beute', { x: b.x, z: b.z, name: b.name, wert: b.wert, id: b.id });
-        if (b.glas && m.id !== 'klick') this.geraeusch(b.x, b.z, 4.5, 'glas', 1);
+        if (b.glas && !leise) this.geraeusch(b.x, b.z, 4.5, 'glas', 1);
       });
     }
-    if (!this.diamantWeg && !this.tuerBei[6 * B + 22].zu) dazu('diamant', 22, 3, this.hatReplik ? 'Diamant tauschen' : 'Mondbrocken nehmen', 2, () => this.nimmDiamant(m), { reich: 1.5, vor: 1 });
+    if (!this.diamantWeg && !this.tresorTuer.zu) dazu('diamant', this.schatz.x, this.schatz.z, this.hatReplik ? X.tausche : X.nimm, 2, () => this.nimmDiamant(m), { reich: 1.5, vor: 1 });
     for (const d of this.dinge) {
       if (d.weg || d.t > 0) continue;
       if ((d.id === 'zettel' || d.id === 'tafel') && this.kenntCode) continue;
       if (d.id === 'pult' && this.pultAus > 0 || d.id === 'kasten' && this.stromAus > 0) continue;
-      dazu(d.id, d.x, d.z, d.name, d.dauer, () => this.benutze(d));
+      if (d.art === 'nebelhorn' && this.horn > 0) continue;
+      dazu(d.id, d.x, d.z, d.name, d.dauer, () => this.benutze(d), d.reich ? { reich: d.reich, nach: 1 } : {});
     }
     for (const v of K.verstecke) if (!this.team.some(o => o.zustand === 'versteckt' && o.versteck === v.id)) dazu(v.id, v.x, v.z, `Verstecken: ${v.name}`, .25, () => {
       if (this.wachen.some(g => g.zustand === 'jagd' && g.sieht === m)) return this.melde('hinweis', { text: 'Die Wache schaut genau hin. Erst abschütteln!' });
-      m.zustand = 'versteckt'; m.versteck = v.id; this.versetze(m, v.x, v.z); this.melde('versteck', { x: v.x, z: v.z });
-    }, { nach: 1 });
-    if (m.id === 'gecko') for (const s of K.schaechte) dazu(s.id, s.x, s.z, 'In den Schacht', .6, () => {
+      m.zustand = 'versteckt'; m.versteck = v.id; this.versetze(m, v.x, v.z); this.melde('versteck', { x: v.x, z: v.z, rein: 1 });
+    }, { nach: 1, versteck: 1 });
+    if (m.id === 'gecko' || m.klein) for (const s of K.schaechte) dazu(s.id, s.x, s.z, 'In den Schacht', .6, () => {
       const z = K.schaechte.find(q => q.id === s.ziel); m.zustand = 'schacht'; m.schachtZiel = z; m.schachtT = m.schachtD = 1 + hyp(z.x - s.x, z.z - s.z) / 6; m.schachtVon = s; this.melde('schacht', { x: s.x, z: s.z });
       if (this.mehr ? this.team.some(o => o.folgt === m.nr) : this.folgen) this.setzeFolgen(false, m);
     }, { nach: 1 });
-    if (this.alarm && !this.diamantWeg) for (const a of this.ausgaenge()) if (a.offen) dazu('aus' + a.id, a.x, a.z, 'Ohne Diamant abhauen', .4, () => this.raus(m));
+    if (this.alarm && !this.diamantWeg) for (const a of this.ausgaenge()) if (a.offen) dazu('aus' + a.id, a.x, a.z, X.ohne, .4, () => this.raus(m));
     return l;
   }
   besteAktion(m) { const l = this.aktionen(m); l.sort((a, b) => (a.d + (a.nach ? .5 : 0) - (a.vor ? 1 : 0)) - (b.d + (b.nach ? .5 : 0) - (b.vor ? 1 : 0))); return l[0] || null; }
   handle(a, m = this.aktiv) { if (!a || m.tut || m.zustand === 'schacht') return; m.pfad = null; m.blick = m.zustand === 'versteckt' ? m.blick : Math.atan2(a.z - m.z, a.x - m.x); if (!a.dauer) this.als(m, a.tu); else { m.tut = { key: a.key, text: a.text, t: 0, dauer: a.dauer }; this.melde('werkelt', { x: a.x, z: a.z }); } }
   benutze(d) {
-    if (d.id === 'replik') { d.weg = true; this.hatReplik = true; this.melde('fund', { x: d.x, z: d.z, text: 'Glasdiamant dabei! Damit gelingt der Tausch ohne Alarm.' }); }
+    if (d.id === 'replik') { d.weg = true; this.hatReplik = true; this.melde('fund', { x: d.x, z: d.z, text: this.K.text.replikFund }); }
     if (d.id === 'schluessel') { d.weg = true; this.hatSchluessel = true; this.melde('fund', { x: d.x, z: d.z, text: 'Generalschlüssel! Alle Türen mit Schloss gehen jetzt auf.' }); }
     if (d.id === 'zettel' || d.id === 'tafel') { this.kenntCode = true; this.melde('fund', { x: d.x, z: d.z, text: `Türcode notiert: ${this.code}` }); }
     if (d.id === 'pult') { this.pultAus = 75; this.melde('strom', { x: d.x, z: d.z, text: 'Laser und Kameras schlafen 75 Sekunden.' }); }
@@ -422,12 +460,14 @@ class Sim {
       const g = this.wachen.filter(g => g.zustand === 'runde' && !g.sitzt).sort((a, b) => hyp(a.x - d.x, a.z - d.z) - hyp(b.x - d.x, b.z - d.z))[0];
       if (g && !this.alarm) { this.neugierig(g, d.x, d.z + 1, 'Wer hat das Licht …?'); g.warte = 4; }
     }
-    if (d.art === 'laerm') { d.t = 9; this.melde('hinweis', { text: `${d.id === 'telefon' ? 'Das Telefon klingelt' : d.id === 'grammo' ? 'Das Grammophon trötet' : 'Der Automat rumpelt'} gleich. Weg hier!` }); }
+    if (d.art === 'nebelhorn') { this.horn = 15; this.melde('horn', { x: d.x, z: d.z, text: d.ruf }); this.geraeusch(d.x, d.z, 30, 'horn', 0); for (const g of this.wachen) if (g.zustand === 'schlaf') this.wecke(g, d.x, d.z); }
+    if (d.art === 'petze') { d.weg = true; this.melde('fund', { x: d.x, z: d.z, text: 'Tuch drüber. Petze glaubt, es ist Nacht, und schweigt.' }); }
+    if (d.art === 'laerm') { d.t = 9; this.melde('hinweis', { text: `${d.los ? d.los : d.id === 'telefon' ? 'Das Telefon klingelt' : d.id === 'grammo' ? 'Das Grammophon trötet' : 'Der Automat rumpelt'} gleich. Weg hier!` }); }
   }
   nimmDiamant(m) {
     this.diamantWeg = true; m.diamant = true; this.tauschOk = this.hatReplik;
-    const still = this.hatReplik || this.stromAus > 0 || this.plattenAus > 0;
-    this.melde('diamant', { x: 22, z: 3, tausch: this.hatReplik });
+    const s = this.schatz, still = this.hatReplik || this.stromAus > 0 || this.plattenAus > 0;
+    this.melde('diamant', { x: s.x, z: s.z, tausch: this.hatReplik });
     if (!still) this.alarmAn('Die Alarmplatte!', m);
   }
   codeVersuch(id, s) {
@@ -440,8 +480,20 @@ class Sim {
   kopple(i, d, einzeln) { const r = this.ringe, p = (k, v) => r[k] = (r[k] + v + 8) % 8; p(i, d); if (!einzeln) { if (i === 0) p(1, d); if (i === 1) p(2, -d); } }
   ringDreh(i, d) {
     this.kopple(i, d, this.hat('klick'));
-    if (this.ringe.every(r => r === 0)) { const t = this.tuerBei[6 * B + 22]; t.zu = false; this.melde('tresor', { x: t.x, z: t.z }); return true; }
+    if (this.ringe.every(r => r === 0)) { this.tresorAuf(); return true; }
     return false;
+  }
+  tresorAuf() { const t = this.tresorTuer; t.zu = false; this.melde('tresor', { x: t.x, z: t.z }); }
+  /* Walzenschloss: Stand der Walze i zur Zeit t in Zeichen, 0 = Schwein in der Mitte */
+  walzeBei(i, t = this.zeit) { if (this.walzen[i]) return 0; const n = WALZE.zeichen; return (((t * WALZE.tempo[i] * (this.hat('klick') ? WALZE.klick : 1) + this.walzPhase[i]) % n) + n) % n; }
+  /* Hält Walze i an. Ergebnis: 'treffer', 'auf', 'daneben' oder 'laut' */
+  walzeStopp(i, t = this.zeit) {
+    if (this.walzen[i] || !this.tresorTuer.zu) return 'treffer';
+    const p = this.walzeBei(i, t), d = Math.min(p, WALZE.zeichen - p);
+    if (d <= .55) { this.walzen[i] = 1; this.melde('walze', { i, gut: 1 }); if (this.walzen.every(Boolean)) { this.tresorAuf(); return 'auf'; } return 'treffer'; }
+    this.melde('walze', { i, gut: 0 });
+    if (++this.fehlversuche % 3 === 0) { const v = this.tresorTuer; this.geraeusch(v.x, v.z, 10, 'ding', 2); this.melde('laerm', { x: v.x, z: v.z, text: 'DÜDELDÜ', id: 'walze' }); return 'laut'; }
+    return 'daneben';
   }
 
   /* ---------- Fähigkeiten ---------- */
@@ -449,7 +501,8 @@ class Sim {
     const l = [];
     for (const k of this.kameras) if (k.aus <= 0) l.push({ x: k.x, z: k.z, name: 'Kamera', tu: () => { k.aus = 15; k.meter = 0; } });
     for (const s of this.laser) if (s.gehackt <= 0) { const x = klemme(m.x, s.x0, s.x1), z = klemme(m.z, s.z0, s.z1); l.push({ x, z, name: 'Laser', plus: s.blinkt ? 1 : -1, tu: () => { s.gehackt = 15; } }); }
-    if (!this.diamantWeg && this.plattenAus <= 0) l.push({ x: 22, z: 3, name: 'Alarmplatte', plus: this.tuerBei[6 * B + 22].zu ? 0 : -6, tu: () => { this.plattenAus = 15; } });
+    for (const q of this.roboter) if (q.aus <= 0) l.push({ x: q.x, z: q.z, name: q.name, plus: -.5, tu: () => { q.aus = 25; } });
+    if (!this.diamantWeg && this.plattenAus <= 0) l.push({ x: this.schatz.x, z: this.schatz.z, name: 'Alarmplatte', plus: this.tresorTuer.zu ? 0 : -6, tu: () => { this.plattenAus = 15; } });
     return l.map(o => ({ ...o, d: hyp(o.x - m.x, o.z - m.z) })).filter(o => o.d < 9).sort((a, b) => a.d + (a.plus || 0) - b.d - (b.plus || 0))[0] || null;
   }
   keilZiel(m) { return this.tueren.filter(t => !['bogen', 'aussen', 'tresor'].includes(t.art) && t.keil <= 0).map(t => ({ t, d: hyp(t.x - m.x, t.z - m.z) })).filter(o => o.d < 3.2).sort((a, b) => a.d - b.d)[0]?.t || null; }
@@ -469,6 +522,17 @@ class Sim {
     if (m.id === 'maske') { m.wirkt = 15; this.melde('puff', { x: m.x, z: m.z, text: 'Uniform!' }); }
     if (m.id === 'klick') { const t = this.keilZiel(m); if (!t) return nein('Keine Tür in der Nähe.'); t.keil = 20; this.melde('keil', { x: t.x, z: t.z, text: 'Verkeilt!' }); }
     if (m.id === 'turbo') { m.wirkt = 2; this.melde('rutsch', { x: m.x, z: m.z, text: 'Wusch!' }); }
+    if (m.id === 'mops') {
+      const g = this.wachen.filter(g => !this.alarm && !['jagd', 'schlaf', 'kuschel'].includes(g.zustand)).map(g => [hyp(g.x - m.x, g.z - m.z), g]).filter(([d, g]) => d < 6.5 && this.freieSicht(g.x, g.z, m.x, m.z)).sort((a, b) => a[0] - b[0])[0]?.[1];
+      if (!g) return nein(this.alarm ? 'Bei Alarm hat niemand Zeit zum Streicheln.' : 'Keine Wache in Sicht, die sich erweichen lässt.');
+      Object.assign(g, { zustand: 'kuschel', kuschelT: 7, kuschelZu: m.nr, meter: 0, pfad: null, warte: 0 }); this.melde('wuff', { x: m.x, z: m.z }); this.melde('blase', { g: g.id, text: 'Ooooh, wer bist denn du?', art: 'herz' });
+    }
+    if (m.id === 'abra') {
+      const o = this.team.filter(o => o !== m && o.zustand === 'frei').sort((a, b) => hyp(b.x - m.x, b.z - m.z) - hyp(a.x - m.x, a.z - m.z))[0];
+      if (!o || hyp(o.x - m.x, o.z - m.z) < 1.5) return nein('Gerade ist niemand weit genug weg zum Tauschen.');
+      const [x, z] = [o.x, o.z]; if (o.tut) this.als(o, () => this.brichAb(o)); o.danach = m.danach = null; this.versetze(o, m.x, m.z); this.versetze(m, x, z); m.schutz = Math.max(m.schutz, .4); o.schutz = Math.max(o.schutz, .4);
+      this.melde('puff', { x: m.x, z: m.z, text: 'Simsala …' }); this.melde('puff', { x: o.x, z: o.z, text: '… bim!' }); this.melde('tausch', { m: m.nr, o: o.nr });
+    }
     m.cd = m.pause + Math.max(0, m.wirkt); return true;
   }
   pfeife(m = this.aktiv) { if (m.zustand !== 'frei' && m.zustand !== 'versteckt' || (m.pfeifCd || 0) > this.zeit) return; m.pfeifCd = this.zeit + 1.5; this.melde('pfiff', { x: m.x, z: m.z }); this.geraeusch(m.x, m.z, m.id === 'tamtam' ? 12 : 7, 'pfiff', 1); }
@@ -476,7 +540,7 @@ class Sim {
   /* ---------- Wachen ---------- */
   /* 0 nichts, 1 blasse Zone, 2 volle Zone */
   sichtAuf(g, m) {
-    if (!this.sichtbar(m) || m.zustand === 'gefangen') return 0;
+    if (!this.sichtbar(m) || m.zustand === 'gefangen' || BLIND.has(g.zustand)) return 0;
     const dx = m.x - g.x, dz = m.z - g.z, d = hyp(dx, dz); if (d > SICHT.weit) return 0;
     if (d > .7 && Math.abs(winkelDiff(Math.atan2(dz, dx), g.blick)) > SICHT.breite) return 0;
     const duck = m.schleich && !m.renn;
@@ -492,7 +556,7 @@ class Sim {
     g.sieht = bester;
     if (bester) {
       let r = (stufe === 2 ? 1.5 + (SICHT.nah - Math.min(bd, SICHT.nah)) * .7 : .62) * this.regel.sehen * (1 + this.wachsam * .12);
-      if (!this.gesteuert(bester) && !(this.mehr ? bester.folgt >= 0 : this.folgen)) r *= .6; if (bester.id === 'maske') r *= .6; if (this.alarm || g.zustand === 'jagd') r *= 2.5;
+      if (!this.gesteuert(bester) && !(this.mehr ? bester.folgt >= 0 : this.folgen)) r *= .6; if (bester.id === 'maske') r *= .6; if (bester.klein) r *= .5; if (this.alarm || g.zustand === 'jagd') r *= 2.5;
       g.meter = Math.min(1, g.meter + r * dt); bester.entdeckt = Math.max(bester.entdeckt, g.meter);
       g.zuletzt = [bester.x, bester.z];
       if (this.alarm) this.funk = { x: bester.x, z: bester.z, t: this.zeit };
@@ -503,7 +567,14 @@ class Sim {
       }
     } else g.meter = Math.max(0, g.meter - dt * (g.zustand === 'jagd' ? .15 : .3));
 
+    if (this.alarm && BLIND.has(g.zustand)) { g.zustand = 'suche'; g.ziel = null; }
     if (g.zustand === 'jagd' || this.alarm) return this.jage(g, dt, bester, bd);
+    if (g.zustand === 'schlaf') return;
+    if (g.zustand === 'kuschel') {
+      const m = this.team[g.kuschelZu]; g.kuschelT -= dt;
+      if (g.kuschelT <= 0 || m.zustand !== 'frei') { g.zustand = 'runde'; g.pfad = null; this.melde('blase', { g: g.id, text: 'So, brav. Weiter geht’s.', art: 'ruhig' }); return; }
+      this.dreh(g, Math.atan2(m.z - g.z, m.x - g.x), dt, 6); if (hyp(m.x - g.x, m.z - g.z) > 1) this.laufe(g, m.x, m.z, 2.2, dt); return;
+    }
     this.sucheSpuren(g, dt);
     if (g.warte > 0) { g.warte -= dt; if (g.ziel && g.zustand !== 'runde') this.dreh(g, Math.atan2(g.ziel[1] - g.z, g.ziel[0] - g.x), dt, 5); return; }
 
@@ -511,6 +582,7 @@ class Sim {
       const p = g.weg[g.wp], d = hyp(p[0] - g.x, p[1] - g.z);
       if (g.sitzt) {
         if (d > .15) { this.laufe(g, p[0], p[1], 1.5, dt); return; }
+        if (g.schlaeft && (g.wachT = (g.wachT ?? 0) - dt) <= 0 && g.meter < .05) { g.zustand = 'schlaf'; this.melde('blase', { g: g.id, text: 'Chrrr …', art: 'ruhig' }); return; }
         const c = g.uhr % 17; this.dreh(g, c < 13 ? g.basis : g.dreh * PI / 180 + Math.sin((c - 13) * 1.6) * .3, dt, 3.5); return;
       }
       if (g.pauseT > 0) { g.pauseT -= dt; this.dreh(g, g.basis + Math.sin((p[2] - g.pauseT) / p[2] * 2 * PI) * .95, dt, 3); if (g.pauseT <= 0) g.wp = (g.wp + 1) % g.weg.length; return; }
@@ -525,7 +597,7 @@ class Sim {
       const af = this.affen.find(a => hyp(a.x - g.x, a.z - g.z) < 1.4), la = this.dinge.find(q => q.t > 0 && hyp(q.x - g.x, q.z - g.z) < 2);
       if (af) { this.affen.splice(this.affen.indexOf(af), 1); this.melde('blase', { g: g.id, text: 'Och, ein Äffchen!', art: 'ruhig' }); g.warte = 2; }
       if (la) { la.t = 0; this.melde('blase', { g: g.id, text: 'Ruhe jetzt!', art: 'ruhig' }); }
-      if (this.stromAus > 0 && hyp(g.x - 10, g.z - 2) < 2) { this.stromAus = 0; this.melde('blase', { g: g.id, text: 'So. Licht!', art: 'ruhig' }); this.melde('stromda', {}); }
+      if (this.stromAus > 0 && hyp(g.x - this.kasten.x, g.z - this.kasten.z - 1) < 2) { this.stromAus = 0; this.melde('blase', { g: g.id, text: 'So. Licht!', art: 'ruhig' }); this.melde('stromda', {}); }
       this.suche(g, 5); return;
     }
     if (g.zustand === 'spur') {
@@ -545,7 +617,7 @@ class Sim {
       if (g.schauT > 0) { g.schauT -= dt; this.dreh(g, g.basis + Math.sin((2 - g.schauT) * 3) * 1.15, dt, 3.4); return; }
       if (!g.ziel || hyp(g.ziel[0] - g.x, g.ziel[1] - g.z) < .5 || !this.laufe(g, g.ziel[0], g.ziel[1], 1.7, dt)) {
         g.schauT = 2; g.basis = g.blick; const a = this.zufall() * 2 * PI, r = 1.5 + this.zufall() * 2.5, f = this.naechstesFeld(g.x + Math.cos(a) * r, g.z + Math.sin(a) * r, true);
-        g.ziel = f && K.raumBei(f[0], f[1]) === K.raumBei(g.x, g.z) ? f : null;
+        g.ziel = f && this.K.raumBei(f[0], f[1]) === this.K.raumBei(g.x, g.z) ? f : null;
       }
     }
   }
@@ -557,7 +629,7 @@ class Sim {
     for (const t of this.tritte) if (t.t > .8 && im(t.x, t.z, 4.2) && this.freieSicht(g.x, g.z, t.x, t.z)) { g.zustand = 'spur'; g.spurId = t.id; g.warte = .7; g.ziel = [t.x, t.z]; g.pfad = null; this.spuren++; this.wach(1); this.melde('blase', { g: g.id, text: 'Nasse Spuren?', art: 'frage' }); return; }
     const leer = (o, x, z, text) => { o.entdeckt = true; this.spuren++; this.wach(1); g.neu = 9; this.melde('blase', { g: g.id, text, art: 'frage' }); this.suche(g, 9); g.ziel = [x, z]; g.schauT = .6; };
     for (const b of this.beute) if (b.weg && !b.entdeckt && im(b.x, b.z, 4.2) && this.naheSicht(g, b.x, b.z)) return leer(b, b.x, b.z, 'Da fehlt doch was!');
-    const v = this.tuerBei[6 * B + 22]; if (!v.zu && !v.entdeckt && im(22, 6.6, 6) && this.freieSicht(g.x, g.z, 22, 7)) leer(v, 22, 8, 'Der Tresor ist offen?!');
+    const v = this.tresorTuer, [vx, vz] = this.K.tresor.vor; if (!v.zu && !v.entdeckt && im(v.x + (vx - v.x) * .6, v.z + (vz - v.z) * .6, 6) && this.freieSicht(g.x, g.z, vx, vz)) leer(v, vx * 2 - v.x, vz * 2 - v.z, 'Der Tresor ist offen?!');
   }
   naheSicht(g, x, z) { const d = hyp(x - g.x, z - g.z); return d < .1 || this.strahl(g.x, g.z, (x - g.x) / d, (z - g.z) / d, d) > d - .75; }
   jage(g, dt, m, d) {
@@ -585,6 +657,12 @@ class Sim {
     g.meter = .3; g.neu = 12; this.melde('blase', { g: g.id, text: 'Wo ist er hin?', art: 'frage' }); this.suche(g, 10);
   }
   fange(g, m) {
+    // Abra schlüpft einmal pro Coup aus dem Netz und taucht beim nächsten Versteck wieder auf
+    if (m.id === 'abra' && !m.trick) {
+      m.trick = 1; this.als(m, () => { this.melde('puff', { x: m.x, z: m.z, text: 'Simsalabim!' }); if (m.tut) this.brichAb(m); });
+      const v = this.K.verstecke.map(v => [hyp(v.x - g.x, v.z - g.z), v]).filter(([d, v]) => d > 6 && !this.wachen.some(w => hyp(w.x - v.x, w.z - v.z) < 4)).sort((a, b) => a[0] - b[0])[0]?.[1] || this.K.eingaenge[0];
+      const f = this.naechstesFeld(v.x, v.z); this.versetze(m, f[0], f[1]); m.danach = null; m.schutz = 2.5; g.sieht = null; g.zuletzt = null; g.blind = 9; g.meter = 0; this.melde('blase', { g: g.id, text: 'Das Netz ist leer?!', art: 'frage' }); return;
+    }
     m.zustand = 'gefangen'; m.pfad = m.tut = m.danach = null; m.sprung++; m.wirkt = 0; g.sieht = null; g.warte = 1; g.blind = 9; g.meter = 0; if (this.alarm) g.zustand = 'suche';
     this.melde('gefangen', { m: m.nr, x: m.x, z: m.z });
     if (!this.alarm) this.alarmAn('Erwischt!', m, g);
@@ -633,30 +711,31 @@ class Sim {
   }
 
   /* ---------- Ende, Sterne, Speichern ---------- */
+  wertVon(id) { return this.K.beute.find(b => b.id === id).wert; }
   pruefeEnde() { if (!this.ende && this.team.every(m => m.zustand === 'raus' || m.zustand === 'gefangen')) this.schluss('alle'); }
   schluss(grund) {
     const raus = this.team.filter(m => m.zustand === 'raus'), sieg = raus.some(m => m.diamant);
-    const stuecke = raus.flatMap(m => m.beute), wert = stuecke.reduce((s, id) => s + K.beute.find(b => b.id === id).wert, 0);
+    const stuecke = raus.flatMap(m => m.beute), wert = stuecke.reduce((s, id) => s + this.wertVon(id), 0);
     const sterne = !sieg ? { zeit: 0, beute: 0, unsichtbar: 0 } : {
       zeit: STERNZEIT.filter(s => this.zeit <= s).length, beute: STERNBEUTE.filter(s => wert >= s).length,
       unsichtbar: this.alarm ? (raus.length === this.team.length ? 1 : 0) : this.gesichtet ? 2 : 3 };
-    this.ende = { sieg, grund, zeit: this.zeit, wert, stuecke, raus: raus.length, zurueck: this.team.filter(m => m.zustand !== 'raus').map(m => m.name), alarm: !!this.alarm, gesichtet: this.gesichtet, spuren: this.spuren, tausch: this.tauschOk, sterne, summe: sterne.zeit + sterne.beute + sterne.unsichtbar };
+    this.ende = { sieg, grund, zeit: this.zeit, wert, stuecke, raus: raus.length, zurueck: this.team.filter(m => m.zustand !== 'raus').map(m => m.name), alarm: !!this.alarm, gesichtet: this.gesichtet, spuren: this.spuren, tausch: this.tauschOk, stat: { ...this.stat }, sterne, summe: sterne.zeit + sterne.beute + sterne.unsichtbar };
     this.melde('ende', { sieg });
   }
   sichern() {
     if (this.ende) return null;
     return { v: 1, o: this.o, zeit: this.zeit, alarm: this.alarm, gesichtet: this.gesichtet, spuren: this.spuren, wachsam: this.wachsam, hatSchluessel: this.hatSchluessel, hatReplik: this.hatReplik, kenntCode: this.kenntCode, diamantWeg: this.diamantWeg, tauschOk: this.tauschOk,
-      stromAus: this.stromAus, pultAus: this.pultAus, gitterZu: this.gitterZu, ringe: this.ringe, zu: this.tueren.map(t => +t.zu), beute: this.beute.map(b => [+b.weg, +b.entdeckt]), dinge: this.dinge.map(d => +d.weg), aktivNr: this.aktivNr, folgen: this.folgen,
-      team: this.team.map(m => ({ x: m.x, z: m.z, blick: m.blick, zustand: m.zustand === 'schacht' || m.zustand === 'decke' ? 'frei' : m.zustand, versteck: m.versteck, schleich: m.schleich, beute: m.beute, diamant: m.diamant, cd: m.cd, nass: m.nass })),
+      stromAus: this.stromAus, pultAus: this.pultAus, gitterZu: this.gitterZu, ringe: this.ringe, zu: this.tueren.map(t => +t.zu), beute: this.beute.map(b => [+b.weg, +b.entdeckt]), dinge: this.dinge.map(d => +d.weg), aktivNr: this.aktivNr, folgen: this.folgen, plattenAus: this.plattenAus, horn: this.horn, walzen: this.walzen, fehlversuche: this.fehlversuche, stat: this.stat,
+      team: this.team.map(m => ({ x: m.x, z: m.z, blick: m.blick, zustand: m.zustand === 'schacht' || m.zustand === 'decke' ? 'frei' : m.zustand, versteck: m.versteck, schleich: m.schleich, beute: m.beute, diamant: m.diamant, cd: m.cd, nass: m.nass, trick: m.trick })),
       wachen: this.wachen.map(g => ({ x: g.x, z: g.z, wp: g.wp, blick: g.blick })) };
   }
   static laden(s) {
     const S = new Sim(s.o);
-    for (const k of ['zeit', 'alarm', 'gesichtet', 'spuren', 'wachsam', 'hatSchluessel', 'hatReplik', 'kenntCode', 'diamantWeg', 'tauschOk', 'stromAus', 'pultAus', 'gitterZu', 'ringe', 'aktivNr', 'folgen']) S[k] = s[k];
+    for (const k of ['zeit', 'alarm', 'gesichtet', 'spuren', 'wachsam', 'hatSchluessel', 'hatReplik', 'kenntCode', 'diamantWeg', 'tauschOk', 'stromAus', 'pultAus', 'gitterZu', 'ringe', 'aktivNr', 'folgen', 'plattenAus', 'horn', 'walzen', 'fehlversuche', 'stat']) if (s[k] !== undefined) S[k] = s[k];   // ältere Stände kennen die letzten noch nicht
     S.tueren.forEach((t, i) => { t.zu = !!s.zu[i]; if (t.art === 'tresor') t.auf = t.zu ? 0 : 1; }); S.beute.forEach((b, i) => { b.weg = !!s.beute[i][0]; b.entdeckt = !!s.beute[i][1]; }); S.dinge.forEach((d, i) => d.weg = !!s.dinge[i]);
     S.team.forEach((m, i) => Object.assign(m, s.team[i], { schutz: 2 })); S.wachen.forEach((g, i) => { const w = s.wachen[i]; if (w) Object.assign(g, w, { basis: g.sitzt ? g.basis : w.blick }); });
     return S;
   }
 }
-Object.assign(Coup, { Sim, SICHT, KSICHT, STERNZEIT, STERNBEUTE, winkelDiff, klemme });
+Object.assign(Coup, { Sim, WALZE, SICHT, KSICHT, STERNZEIT, STERNBEUTE, winkelDiff, klemme });
 })();

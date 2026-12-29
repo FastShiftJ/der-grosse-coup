@@ -1,9 +1,11 @@
-/* Der große Coup – Grundriss, Team und Texte (reine Daten, ohne Grafik)
+/* Der große Coup – Kartenbaukasten, Museum, Team (reine Daten, ohne Grafik). Das Schiff steht in schiff.js.
    Koordinaten: x nach Osten, z nach Süden, eine Kachel = ein Meter. */
 (() => {
 const Coup = globalThis.Coup = globalThis.Coup || {};
 const B = 45, H = 33;
 
+/* ---------- Museum Valpurna ----------
+   Reihenfolge nicht ändern: Spielstände und der Mehrspieler zählen Türen, Beute und Dinge der Reihe nach. Neues hinten anhängen. */
 const raeume = [
   { id: 'heiz',     name: 'Heizkeller',      x0: 1,  z0: 1,  x1: 6,  z1: 7,  boden: '#7d6a63', wand: '#b5705a', info: 'Hier endet der Kanal. Am Brett hängt der Generalschlüssel.' },
   { id: 'technik',  name: 'Technik',         x0: 8,  z0: 1,  x1: 12, z1: 7,  boden: '#6f7f86', wand: '#5b93a0', info: 'Der Sicherungskasten legt für 25 Sekunden Laser, Kameras und Alarmplatte lahm.' },
@@ -138,11 +140,11 @@ const wachen = [
 
 const eingaenge = [
   { id: 'haupt', name: 'Haupteingang', x: 22, z: 31, start: [[22,30],[21,31],[23,31],[20,31]], raum: 'Foyer',
-    plus: 'Kurzer Weg zum Glasdiamanten im Shop.', minus: 'Bruno dreht hier Runden. Bei Alarm fällt nach 25 Sekunden das Gitter.' },
+    plus: 'Kurzer Weg zum Glasdiamanten im Shop.', minus: 'Bruno dreht hier Runden. Bei Alarm fällt nach 25 Sekunden das Gitter.', gitter: 1 },
   { id: 'rampe', name: 'Lieferrampe', x: 43, z: 28, start: [[42,28],[42,29],[43,30],[43,29]], raum: 'Lager',
     plus: 'Viel Deckung, nah an Galerie und Wachzentrale.', minus: 'Schlüssel und Glasdiamant liegen am anderen Ende.' },
   { id: 'kanal', name: 'Kanal', x: 2, z: 2, start: [[2,2],[3,3],[2,4],[1,3]], raum: 'Heizkeller',
-    plus: 'Der Generalschlüssel hängt direkt am Brett.', minus: 'Nasse Schuhe: Das Team hinterlässt anfangs Spuren.' },
+    plus: 'Der Generalschlüssel hängt direkt am Brett.', minus: 'Nasse Schuhe: Das Team hinterlässt anfangs Spuren.', nass: 1 },
   { id: 'dach', name: 'Oberlicht', x: 42, z: 2, start: [[42,2],[42,3],[41,2],[43,2]], raum: 'Direktion', nur: 'gecko',
     plus: 'Direkt neben dem Zettel mit dem Türcode.', minus: 'Nur mit Kletterer. Elfie sitzt eine Wand weiter.' },
 ];
@@ -160,6 +162,11 @@ const team = [
     kann: 'Türkeil', kurz: 'Blockiert die nächste Tür 20 Sekunden für Wachen.', extra: 'Knackt Schlösser und Vitrinen leise. Tresorringe drehen einzeln.', pause: 12 },
   { id: 'turbo', name: 'Turbo', rolle: 'Sprinterin', farbe: '#f2b705', haut: '#e9a37c', haar: '#161616',
     kann: 'Sockenrutsch', kurz: 'Rutscht 2 Sekunden blitzschnell und lautlos.', extra: 'Rennt leise und trägt fünf statt drei Beutestücke.', pause: 7 },
+  /* nach: Ort, der dafür einmal gelungen sein muss. klein: niedrige Figur */
+  { id: 'mops', name: 'Bonbon', rolle: 'Mops', farbe: '#ff8fb1', haut: '#e8c08d', haar: '#4a3428', klein: 1, nach: 'museum',
+    kann: 'Hundeblick', kurz: 'Die nächste Wache in Sicht streichelt ihn 7 Sekunden lang und vergisst alles andere.', extra: 'Passt durch Lüftungsschächte und fällt Wachen kaum auf. Trägt nur ein Beutestück.', pause: 13 },
+  { id: 'abra', name: 'Abra', rolle: 'Zauberin', farbe: '#4b4fc9', haut: '#b9794f', haar: '#efe6ff', nach: 'schiff',
+    kann: 'Platztausch', kurz: 'Tauscht blitzschnell den Platz mit dem Teammitglied, das am weitesten weg ist.', extra: 'Zaubert sich einmal pro Coup aus dem Netz. Vitrinen öffnet sie lautlos.', pause: 14 },
 ];
 
 const schichten = [
@@ -168,26 +175,45 @@ const schichten = [
   { id: 2, name: 'Profi-Schicht', kurz: '6 Wachen, 5 Kameras, scharfe Augen', sehen: 1.4, pfeife: 1.5, flucht: 50, laserAlarm: true },
 ];
 
-/* Raster aufbauen */
-const raum = [], art = [];           // raum[z][x] = Index oder -1; art: 0 Wand, 1 Boden, 2 Tür, 3 Bogen
-for (let z = 0; z < H; z++) { raum.push(new Int8Array(B).fill(-1)); art.push(new Uint8Array(B)); }
-raeume.forEach((r, i) => { for (let z = r.z0; z <= r.z1; z++) for (let x = r.x0; x <= r.x1; x++) { raum[z][x] = i; art[z][x] = 1; } });
-tueren.forEach(t => { art[t.z][t.x] = t.art === 'bogen' ? 3 : 2; t.quer = t.x > 0 && art[t.z][t.x - 1] !== 1 && !(raum[t.z][t.x + 1] >= 0); });
-const fest = art.map(z => Uint8Array.from(z, a => a ? 0 : 1));   // 1 = blockiert Bewegung
-const hoch = art.map(z => Uint8Array.from(z, a => a ? 0 : 1));   // 1 = blockiert Sicht
-const nieder = art.map(z => Uint8Array.from(z, () => 0));        // 1 = blockiert Sicht auf Schleichende
-const setze = (x, z, h) => { fest[z][x] = 1; if (h) hoch[z][x] = 1; else nieder[z][x] = 1; };
-moebel.forEach(m => { m.b = m.b || 1; m.t = m.t || 1; for (let z = m.z; z < m.z + m.t; z++) for (let x = m.x; x < m.x + m.b; x++) setze(x, z, m.hoch); });
-beute.forEach(b => { if (!b.wand) setze(b.x, b.z); });
-verstecke.forEach(v => setze(v.x, v.z, v.art !== 'kiste' && v.art !== 'sarkophag'));
-dinge.forEach(d => { if (!d.wand && !d.tisch) setze(d.x, d.z); });
+/* ---------- Baukasten: aus den Listen eines Orts werden Raster ---------- */
+const NIEDRIG = new Set(['kiste', 'sarkophag', 'tonne', 'rettungsboot']);
+function baue(d) {
+  const { raeume, tueren, moebel, beute, verstecke, dinge } = d;
+  const raum = [], art = [];           // raum[z][x] = Index oder -1; art: 0 Wand, 1 Boden, 2 Tür, 3 Bogen
+  for (let z = 0; z < H; z++) { raum.push(new Int8Array(B).fill(-1)); art.push(new Uint8Array(B)); }
+  raeume.forEach((r, i) => { for (let z = r.z0; z <= r.z1; z++) for (let x = r.x0; x <= r.x1; x++) if (!d.schnitt?.(x, z, r)) { raum[z][x] = i; art[z][x] = 1; } });
+  tueren.forEach(t => { art[t.z][t.x] = t.art === 'bogen' ? 3 : 2; t.quer = t.x > 0 && art[t.z][t.x - 1] !== 1 && !(raum[t.z][t.x + 1] >= 0); });
+  const fest = art.map(z => Uint8Array.from(z, a => a ? 0 : 1));   // 1 = blockiert Bewegung
+  const hoch = art.map((r, z) => Uint8Array.from(r, (a, x) => a || d.frei?.(x, z) ? 0 : 1));   // 1 = blockiert Sicht
+  const nieder = art.map(z => Uint8Array.from(z, () => 0));        // 1 = blockiert Sicht auf Schleichende
+  const setze = (x, z, h) => { fest[z][x] = 1; if (h) hoch[z][x] = 1; else nieder[z][x] = 1; };
+  moebel.forEach(m => { m.b = m.b || 1; m.t = m.t || 1; for (let z = m.z; z < m.z + m.t; z++) for (let x = m.x; x < m.x + m.b; x++) if (m.flach) fest[z][x] = 1; else setze(x, z, m.hoch); });
+  beute.forEach(b => { if (!b.wand) setze(b.x, b.z); });
+  verstecke.forEach(v => setze(v.x, v.z, !NIEDRIG.has(v.art)));
+  dinge.forEach(g => { if (!g.wand && !g.tisch) setze(g.x, g.z); });
+  /* Beläge: 1 Teppich dämpft, 2 nass macht Spuren, 3 Matte trocknet, 4 morsche Planken knarzen */
+  const belag = Array.from({ length: H }, () => new Uint8Array(B));
+  for (const [x0, z0, x1, z1, w] of d.belaege) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (art[z][x]) belag[z][x] = w;
+  return { roboter: [], frei: null, ...d, B, H, raum, art, fest, hoch, nieder, belag, raumBei: (x, z) => { const r = raum[Math.round(z)]?.[Math.round(x)]; return r >= 0 ? raeume[r] : null; } };
+}
 
-/* Beläge: Teppich dämpft, nasse Stellen machen Spuren, Matten trocknen */
-const belag = Array.from({ length: H }, () => new Uint8Array(B));   // 1 Teppich, 2 nass, 3 Matte
-const flaeche = (x0, z0, x1, z1, w) => { for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (art[z][x]) belag[z][x] = w; };
-flaeche(21, 24, 23, 31, 1); flaeche(21, 13, 23, 16, 1); flaeche(21, 20, 23, 23, 1); flaeche(2, 10, 11, 10, 1); flaeche(33, 10, 42, 10, 1);
-flaeche(39, 1, 43, 7, 1); flaeche(33, 14, 34, 20, 1); flaeche(20, 17, 20, 19, 2); flaeche(24, 17, 24, 19, 2); flaeche(3, 7, 5, 7, 3); flaeche(8, 13, 10, 13, 3);
+const museum = baue({
+  id: 'museum', name: 'Museum Valpurna', im: 'im Museum Valpurna', kurz: 'Museum', raeume, tueren, moebel, beute, verstecke, schaechte, dinge, kameras, laser, wachen, eingaenge,
+  schatz: { x: 22, z: 3, wert: DIAMANT, art: 'brillant', name: 'Mondbrocken', den: 'den Mondbrocken' }, tresor: { x: 22, z: 6, vor: [22, 7], raum: 'juwel', schloss: 'ringe' },
+  belaege: [[21, 24, 23, 31, 1], [21, 13, 23, 16, 1], [21, 20, 23, 23, 1], [2, 10, 11, 10, 1], [33, 10, 42, 10, 1], [39, 1, 43, 7, 1], [33, 14, 34, 20, 1], [20, 17, 20, 19, 2], [24, 17, 24, 19, 2], [3, 7, 5, 7, 3], [8, 13, 10, 13, 3]],
+  schichtText: schichten.map(s => s.kurz),
+  text: {
+    nimm: 'Mondbrocken nehmen', tausche: 'Diamant tauschen', replik: 'Glasdiamant', replikFund: 'Glasdiamant dabei! Damit gelingt der Tausch ohne Alarm.', schloss: 'Abgeschlossen. Der Schlüssel hängt im Heizkeller, Klick knackt das Schloss auch so.',
+    ziel: 'Hol den Mondbrocken aus dem Tresor', vor: 'Vorbei an den Lasern zur Tresortür', weg: 'Finde einen Weg in den Juwelensaal', wegFrei: 'In den Juwelensaal, der Weg ist frei', hinaus: 'Mit dem Diamanten unbemerkt nach draußen', alarm: 'Diamant holen oder abhauen',
+    getauscht: 'Getauscht! Niemand merkt etwas. Jetzt leise zum Ausgang.', geholt: 'Der Mondbrocken gehört euch. Leise zum Ausgang!', alarmLeer: 'Alarm! Schnapp dir noch den Diamanten oder hau ab!',
+    gitter: 'Das Gitter am Haupteingang ist zu! Nimm einen anderen Ausgang.', gitterZu: 'Haupteingang ist zu', gitterBald: 'Haupteingang schließt in', code: 'Der Code steht in der Direktion und in der Wachzentrale.', ohne: 'Ohne Diamant abhauen',
+  },
+});
 
-Coup.Karte = { B, H, raeume, tueren, moebel, beute, DIAMANT, verstecke, schaechte, dinge, kameras, laser, wachen, eingaenge, team, schichten, raum, art, fest, hoch, nieder, belag,
-  raumBei: (x, z) => { const r = raum[Math.round(z)]?.[Math.round(x)]; return r >= 0 ? raeume[r] : null; } };
+Coup.Karten = { museum };
+Coup.Orte = ['museum'];
+Coup.karteVon = id => Coup.Karten[id] || museum;
+/* Gemeinsame Daten aller Orte plus der Grundriss des Museums */
+Coup.Karte = Object.assign(museum, { DIAMANT, team, schichten });
+Coup.baueKarte = d => { const k = baue(d); Coup.Karten[k.id] = Object.assign(k, { team, schichten }); Coup.Orte.push(k.id); return k; };
 })();
