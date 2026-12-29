@@ -1,7 +1,7 @@
 // Sitzung eines Mitspielers: Die eigene Figur läuft sofort auf diesem Gerät. Alles andere – Wachen, Kameras, Türen,
 // Beute, Alarm, die übrigen Figuren – kommt vom Gastgeber und wird leicht verzögert flüssig nachgeführt.
 (() => {
-const Coup = globalThis.Coup, K = Coup.Karte, { Sim, winkelDiff, klemme } = Coup;
+const Coup = globalThis.Coup, { Sim, winkelDiff, klemme } = Coup;
 const { NetClock, Track, ZUSTAND, WACHE, MERKER, PAUSEN, packWeg, unpackWeg, unpackTritt } = Coup.Netz;
 const hyp = Math.hypot;
 
@@ -87,6 +87,16 @@ class Spiegel extends Sim {
     return s === this.code ? 'richtig' : (this.fehlversuche + 1) % 3 === 0 ? 'gesperrt' : 'falsch';
   }
 
+  /** Ob die Walze sitzt, sieht man sofort. Der Gastgeber prüft mit dem Zeitpunkt des Tippens nach. */
+  walzeStopp(i, t = this.zeit) {
+    if (this.walzen[i] || !this.tresorTuer.zu) return 'treffer';
+    this.frage('walze', { i, t });
+    const p = this.walzeBei(i, t), n = Coup.WALZE.zeichen;
+    if (Math.min(p, n - p) > 0.55) return (this.fehlversuche + 1) % 3 === 0 ? 'laut' : 'daneben';
+    this.walzen[i] = 1;
+    return this.walzen.every(Boolean) ? 'auf' : 'treffer';
+  }
+
   ringDreh(i, d) {
     this.kopple(i, d, this.hat('klick'));
     this.drehungen.push([++this.gedreht, i, d]);
@@ -123,8 +133,10 @@ class Spiegel extends Sim {
         case 't': this.tueren[i].zu = !!v[0]; this.tueren[i].ende = v[1]; break;
         case 'l': this.laser[i].ende = v; break;
         case 'b': this.beute.forEach((b, n) => { b.weg = v[n] === '1'; }); break;
-        case 'd': this.dinge.forEach((d, n) => { d.weg = !!v[n][0]; d.ende = v[n][1]; }); break;
+        case 'd': this.dinge.forEach((d, n) => { d.weg = !!v[n][0]; d.ende = v[n][1]; d.cdEnde = v[n][2]; }); break;
         case 'r': this.ringHost = v; this.ringe = v.slice(); break;
+        case 'w': this.walzen = v.slice(); break;
+        case 'q': { const q = this.roboter[i]; Object.assign(q, { soll: [v[0] / 100, v[1] / 100, v[2] / 100], enden: v.slice(3) }); if (anfang) [q.x, q.z, q.blick] = q.soll; break; }
         case 's': PAUSEN.forEach((p, n) => { this.enden[p] = v[n]; }); break;
         case 'z': MERKER.forEach((p, n) => { this[p] = !!v[n]; }); [this.wachsam, this.gesichtet, this.fehlversuche] = v.slice(MERKER.length); break;
         case 'A': this.alarm = v ? { rest: v[0] - this.zeit, ganz: v[1], t: this.zeit - v[2], grund: v[3], ende: v[0], seit: v[2] } : null; break;
@@ -147,7 +159,7 @@ class Spiegel extends Sim {
   _mitglied(m, [spieler, zustand, sprung, versteck, diamant, beute, cd, wirkt, schutz, folgt, tut, schacht]) {
     const eigen = m === this.aktiv;
     Object.assign(m, { spieler, zustand: ZUSTAND[zustand], versteck: versteck || undefined, diamant: !!diamant, beute, folgt, enden: { cd, wirkt, schutz, tut: tut ? tut[2] : 0, schacht: schacht ? schacht[2] : 0 } });
-    if (schacht) Object.assign(m, { schachtVon: K.schaechte.find((s) => s.id === schacht[0]), schachtZiel: K.schaechte.find((s) => s.id === schacht[1]), schachtD: schacht[3] });
+    if (schacht) Object.assign(m, { schachtVon: this.K.schaechte.find((s) => s.id === schacht[0]), schachtZiel: this.K.schaechte.find((s) => s.id === schacht[1]), schachtD: schacht[3] });
     if (!eigen) m.tut = tut ? { text: tut[0], dauer: tut[1], t: 0 } : null;
     else if (m.zustand !== 'frei') m.tut = null;
     if (sprung === m.sprung) return;
@@ -182,7 +194,8 @@ class Spiegel extends Sim {
     }
     for (const l of this.laser) l.gehackt = rest(l.ende);
     for (const t of this.tueren) t.keil = rest(t.ende);
-    for (const d of this.dinge) d.t = rest(d.ende);
+    for (const d of this.dinge) { d.t = rest(d.ende); d.cd = rest(d.cdEnde); }
+    for (const q of this.roboter) if (q.enden) [q.aus, q.ruf, q.warte] = q.enden.map(rest);
     for (const k of this.kameras) { k.aus = rest(k.ende); k.an = !k.aus && !this.stromAus && !this.pultAus; }
     for (const a of this.affen) { a.t = this.zeit - a.seit; a.flug = Math.max(0, 0.6 - a.t); }
     for (const t of this.tritte) t.t = Math.max(0, this.zeit - t.seit);
@@ -211,6 +224,7 @@ class Spiegel extends Sim {
       if ((g.schritt += Math.min(1, hyp(g.x - ax, g.z - az))) > 0.85) { g.schritt = 0; this.melde('gschritt', { x: g.x, z: g.z }); }
     }
     for (const k of this.kameras) k.blick += winkelDiff(k.soll ?? k.blick, k.blick) * klemme(dt * 9, 0, 1);
+    for (const q of this.roboter) if (q.soll) { const k = klemme(dt * 7, 0, 1); q.x += (q.soll[0] - q.x) * k; q.z += (q.soll[1] - q.z) * k; q.blick += winkelDiff(q.soll[2], q.blick) * k; }
     this.stepTueren(dt);
   }
 

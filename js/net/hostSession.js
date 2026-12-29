@@ -2,7 +2,7 @@
 // Lagemeldungen (etwa 10 je Sekunde) und Ereignisse. Mitspieler melden nur den Weg ihrer eigenen Figur; über Wachen,
 // Türen, Beute, Tresor, Alarm und Ergebnis entscheidet allein dieser Rechner.
 (() => {
-const Coup = globalThis.Coup, K = Coup.Karte, { NetClock, Track, MARKE, STUMM, stand, packTritt, packEreignis, unpackWeg } = Coup.Netz;
+const Coup = globalThis.Coup, { NetClock, Track, MARKE, STUMM, stand, packTritt, packEreignis, unpackWeg } = Coup.Netz;
 const hyp = Math.hypot;
 
 const TAKT = 1 / 60;
@@ -156,6 +156,11 @@ class HostSession {
         const t = sim.tueren.find((o) => o.art === 'tresor');
         peer.gedreht++;
         if (t.zu && nah(t.x, t.z, 3) && [0, 1, 2].includes(q.i) && (q.d === 1 || q.d === -1)) sim.ringDreh(q.i, q.d);
+        return;
+      }
+      case 'walze': {
+        const t = sim.tresorTuer;
+        if (t.zu && nah(t.x, t.z, 3) && [0, 1, 2].includes(q.i) && Number.isFinite(q.t)) sim.als(m, () => sim.walzeStopp(q.i, Math.min(sim.zeit, Math.max(sim.zeit - 2, q.t))));
         return;
       }
       default:

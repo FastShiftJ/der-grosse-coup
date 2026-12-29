@@ -32,7 +32,7 @@ const tueren = [
   { id: 's1', x: 19, z: 12, art: 'schloss', frei: 'maschine' }, { id: 's2', x: 27, z: 12, art: 'schloss', frei: 'salon' },
   { id: 'c1', x: 21, z: 16, art: 'code', frei: 'salon' }, { id: 'c2', x: 23, z: 20, art: 'code', frei: 'salon' },
   { id: 'v1', x: 29, z: 16, art: 'tresor', dreh: -90 },
-  { id: 'a1', x: 8, z: 30, art: 'aussen' },
+  { id: 'a1', x: 8, z: 30, art: 'aussen' }, { id: 'b11', x: 5, z: 6, art: 'bogen' }, { id: 'b12', x: 5, z: 26, art: 'bogen' },
 ];
 
 const moebel = [
@@ -47,7 +47,7 @@ const moebel = [
   // Maschinenraum
   { art: 'motor', x: 19, z: 9, b: 2, t: 2 }, { art: 'kessel', x: 22, z: 7, hoch: 1 },
   // Funkraum, Brücke
-  { art: 'funkpult', x: 24, z: 7, b: 2 }, { art: 'regal', x: 28, z: 11, hoch: 1 }, { art: 'steuerrad', x: 32, z: 7 }, { art: 'pult', x: 33, z: 7, b: 2 },
+  { art: 'funkpult', x: 24, z: 7, b: 2 }, { art: 'regal', x: 28, z: 11, hoch: 1 }, { art: 'steuerrad', x: 32, z: 7 }, { art: 'steuerpult', x: 33, z: 7, b: 2 },
   // Casino
   { art: 'roulette', x: 12, z: 15, b: 2 }, { art: 'roulette', x: 17, z: 17, b: 2 }, { art: 'bandit', x: 16, z: 13, b: 3, hoch: 1 }, { art: 'bandit', x: 10, z: 13, b: 2, hoch: 1 }, { art: 'kasse', x: 10, z: 19, b: 2 }, { art: 'saeule', x: 15, z: 16, hoch: 1 }, { art: 'saeule', x: 20, z: 19, hoch: 1 },
   // Goldener Salon
@@ -123,18 +123,18 @@ const laser = [
 
 /* schlaeft: döst, bis ihn ein Geräusch weckt */
 const wachen = [
-  { id: 'ole',    name: 'Ole',    farbe: '#7d2342', haar: '#d9a13c', bart: 1, weg: [[33,28,2],[23,28,1],[23,24,0],[22,23,1.500],[16,23,0],[13,22,2],[14,24,0],[14,27.500,0],[17,28,1],[26,28,0]] },
-  { id: 'grete',  name: 'Grete',  farbe: '#7d2342', haar: '#b5532f', haut: '#f0b98d', weg: [[12,14,1.5],[15,14,0],[19,15,2],[19,16,0],[16,18,1.500],[13,17,0],[8,16.500,0],[8,19,1.500],[8,16.500,0],[11,17,0]] },
-  { id: 'hannes', name: 'Hannes', farbe: '#7d2342', haar: '#1c1526', haut: '#8d5a3b', bart: 1, weg: [[32,4,2.500],[27,5,0],[21,4,1],[16.500,5,1.500],[21,5,0],[27,4,.8]] },
-  { id: 'ruth',   name: 'Ruth',   farbe: '#3b6a7d', haar: '#c8b8a0', sitzt: 1, weg: [[24.500,8.300,0]], blick: -130, dreh: 45 },
+  { id: 'ole',    name: 'Ole',    farbe: '#7d2342', haar: '#d9a13c', bart: 1, weg: [[33,28,2],[23,28,1],[23,24,0],[22,23,1.5],[16,23,0],[13,22,2],[14,24,0],[14,27.5,0],[17,28,1],[26,28,0]] },
+  { id: 'grete',  name: 'Grete',  farbe: '#7d2342', haar: '#b5532f', haut: '#f0b98d', weg: [[12,14,1.5],[15,14,0],[19,15,2],[19,16,0],[16,18,1.5],[13,17,0],[8,16.5,0],[8,19,1.5],[8,16.5,0],[11,17,0]] },
+  { id: 'hannes', name: 'Hannes', farbe: '#7d2342', haar: '#1c1526', haut: '#8d5a3b', bart: 1, weg: [[32,4,2.5],[27,5,0],[21,4,1],[16.5,5,1.5],[21,5,0],[27,4,.8]] },
+  { id: 'ruth',   name: 'Ruth',   farbe: '#3b6a7d', haar: '#c8b8a0', sitzt: 1, weg: [[24.5,8.3,0]], blick: -130, dreh: 45 },
   { id: 'butt',   name: 'Kapitän Butt', farbe: '#27406e', haar: '#f4f0e6', bart: 1, sitzt: 1, schlaeft: 1, weg: [[32,22,0]], blick: 100, dreh: 170 },
-  { id: 'piet',   name: 'Piet',   farbe: '#7d2342', haar: '#7a3b1d', haut: '#c98a5e', bart: 1, ab: 1, weg: [[37,23,1.500],[37,15,1],[37,9,0],[33,9,2],[37,9,0],[39,10,1.500],[38,14,0]] },
+  { id: 'piet',   name: 'Piet',   farbe: '#7d2342', haar: '#7a3b1d', haut: '#c98a5e', bart: 1, ab: 1, weg: [[37,23,1.5],[37,15,1],[37,9,0],[33,9,2],[37,9,0],[39,10,1.5],[38,14,0]] },
   { id: 'svenja', name: 'Svenja', farbe: '#7d2342', haar: '#e8c05a', ab: 2, weg: [[20,23,1],[23,23,0],[25,23,2],[23,25,0],[20,25,.8]] },
 ];
 /* Saugroboter: fahren stur ihre Runde und piepen, wenn jemand im Weg steht. Wischen nasse Spuren weg */
 const roboter = [
-  { id: 'kuno', name: 'Kuno', weg: [[11, 16.500], [16, 15], [19, 16], [16, 19], [12.500, 19], [11, 18]] },
-  { id: 'berta', name: 'Berta', ab: 1, weg: [[11, 22], [16, 22], [16, 24.500], [12, 24.500]] },
+  { id: 'kuno', name: 'Kuno', weg: [[11, 16.5], [16, 15], [19, 16], [16, 19], [12.5, 19], [11, 18]] },
+  { id: 'berta', name: 'Berta', ab: 1, weg: [[11, 22], [16, 22], [16, 24.5], [12, 24.5]] },
 ];
 
 const eingaenge = [

@@ -1,6 +1,8 @@
 // Lädt Spielregeln und Netzschicht in Node und stellt eine künstliche Leitung mit schwankender Laufzeit bereit.
 import '../js/karte.js';
+import '../js/schiff.js';
 import '../js/sim.js';
+import '../js/geschichte.js';
 import '../js/core/emitter.js';
 import '../js/net/relaySocket.js';
 import '../js/net/room.js';
@@ -19,9 +21,9 @@ export const fazit = () => console.log(schlecht ? `${schlecht} Prüfungen fehlge
 
 /** Ein Gastgeber und anzahl Mitspieler. takt(s, eingaben) lässt Zeit vergehen; eingaben: Nummer → {x, z, renn}. */
 export class Netz {
-  constructor({ team, eingang = 'haupt', schicht = 0, saat = 5, anzahl = 2, von = 0.04, bis = 0.12 }) {
+  constructor({ team, ort = 'museum', eingang = Coup.karteVon(ort).eingaenge[0].id, schicht = 0, saat = 5, anzahl = 2, von = 0.04, bis = 0.12 }) {
     this.jetzt = 0; this.leitung = []; this.von = von; this.bis = bis; this.bytes = 0; this.gesehen = [[], [], [], []];
-    this.sim = new Coup.Sim({ team, eingang, schicht, saat, mehr: true });
+    this.sim = new Coup.Sim({ team, ort, eingang, schicht, saat, mehr: true });
     this.gast = new Coup.Netz.HostSession(this.sim, Array.from({ length: anzahl }, (_, i) => i + 1), (id, text) => this.post(id, text));
     this.mit = new Map();
     for (let i = 1; i <= anzahl; i++) this.beitreten(i);

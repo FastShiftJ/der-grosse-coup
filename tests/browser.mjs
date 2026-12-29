@@ -1,7 +1,7 @@
-// Mehrspieler in echten Browsern gegen den lokalen Worker (npm run dev). Aufruf: node tests/browser.mjs <ws|http|poll|gemischt|vier> [Adresse]
+// Mehrspieler in echten Browsern gegen den lokalen Worker (npm run dev). Aufruf: node tests/browser.mjs <ws|http|poll|gemischt|vier|schiff> [Adresse]
 //   ws        alle über WebSocket            http  WebSocket gesperrt, Empfang über die Dauerverbindung
 //   poll      auch die Dauerverbindung gesperrt, es wird abgefragt        gemischt  Gastgeber WebSocket, Mitspieler HTTP
-//   vier      vier Leute, ein abgewiesener fünfter, Ausstieg, Wiedereinstieg, Ende des Raums
+//   vier      vier Leute, ein abgewiesener fünfter, Ausstieg, Wiedereinstieg, Ende des Raums        schiff  zu zweit auf dem Casino-Schiff
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 
@@ -35,7 +35,7 @@ const warte = (p, f, arg, ms = 12000) => p.waitForFunction(f, arg, { timeout: ms
 const alle = (ps, f, arg, ms) => Promise.all(ps.map((p) => warte(p, f, arg, ms))).then((l) => l.every(Boolean));
 const bild = (p, n) => (BILD ? p.screenshot({ path: `${BILD}/${modus}-${n}.png` }) : null);
 
-const netzVon = (i) => (modus === 'gemischt' ? (i ? 'http' : 'ws') : modus === 'vier' ? ['ws', 'http', 'ws', 'poll', 'ws'][i] : modus);
+const netzVon = (i) => (modus === 'schiff' ? 'ws' : modus === 'gemischt' ? (i ? 'http' : 'ws') : modus === 'vier' ? ['ws', 'http', 'ws', 'poll', 'ws'][i] : modus);
 const anna = await seite('Anna', netzVon(0));
 await anna.click('#gemeinsam'); await anna.click('#gErstellen');
 pruefe(await warte(anna, () => Coup.party.code.length === 4), 'Raum eröffnet');
@@ -59,6 +59,20 @@ await ben.click('.karte[data-t="turbo"]'); await anna.click('#gEingaenge [data-e
 pruefe(await alle(leute, () => Coup.party.players.some((p) => p.name === 'Ben' && p.figur === 'turbo') && Coup.party.options.eingang === 'rampe'), 'Figurwahl und Eingang kommen bei allen an');
 { const f = ben.locator('#gName2'); await f.fill(''); await f.pressSequentially('Mert T1', { delay: 15 }); pruefe(await alle(leute, () => Coup.party.players.some((p) => p.name === 'Mert T1')) && await ben.evaluate(() => Coup.seite() === 'gruppe' && !Coup.einst.stumm === false), 'Name ändern, Tippen löst keine Hotkeys aus'); await f.fill('Ben'); await warte(anna, () => Coup.party.players[1].name === 'Ben'); }
 await bild(anna, 'lobby-host'); await bild(ben, 'lobby-gast');
+if (modus === 'schiff') {
+  await anna.click('#gOrte [data-o="schiff"]'); await anna.click('#gEingaenge [data-e="luke"]'); await ben.click('.karte[data-t="abra"]');
+  pruefe(await alle(leute, () => Coup.party.options.ort === 'schiff' && Coup.party.options.eingang === 'luke' && Coup.party.players[1].figur === 'abra'), 'Ort, Eingang und neue Figur kommen bei allen an'); await bild(ben, 'lobby');
+  await anna.click('#gLos'); pruefe(await alle(leute, () => Coup.seite() === 'hud' && Coup.sim.K.id === 'schiff' && Coup.sim.team[1].id === 'abra', null, 20000), 'Coup auf dem Schiff startet bei allen');
+  await anna.evaluate(() => { const S = Coup.sim; S.stepWache = S.stepKameras = S.stepRoboter = () => {}; S.laser.length = 0; S.versetze(S.team[1], 28, 16); }); await warte(ben, () => Math.hypot(Coup.sim.aktiv.x - 28, Coup.sim.aktiv.z - 16) < 0.05); await ben.waitForTimeout(250); await ben.keyboard.press('KeyE');
+  pruefe(await warte(ben, () => document.getElementById('tresorfeld').classList.contains('auf') && !document.getElementById('walzen').hidden), 'Walzenschloss beim Mitspieler offen'); await bild(ben, 'walzen');
+  for (let i = 0; i < 3; i++) await ben.waitForFunction((n) => { const v = Coup.sim.walzeBei(n); if (v > 0.2 && v < 5.8) return false; document.querySelectorAll('.walze button')[n].dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); return true; }, i, { timeout: 15000, polling: 20 });
+  pruefe(await alle(leute, () => !Coup.sim.tresorTuer.zu), 'Mitspieler hält die Walzen an, das Schloss geht bei allen auf');
+  await warte(ben, () => !document.querySelector('.blende.auf')); await anna.evaluate(() => { const S = Coup.sim; S.hatReplik = true; S.versetze(S.team[1], 31, 16); }); await warte(ben, () => Math.abs(Coup.sim.aktiv.x - 31) < 0.05); await ben.waitForTimeout(250); await ben.keyboard.press('KeyE');
+  pruefe(await alle(leute, () => Coup.sim.diamantWeg && Coup.sim.team[1].diamant && !Coup.sim.alarm), 'Rosalinde getauscht, kein Alarm, bei allen gleich'); await bild(ben, 'schatz');
+  await anna.evaluate(() => { const S = Coup.sim; S.team.forEach((m) => S.versetze(m, 18, 8)); }); await ben.waitForTimeout(500); for (const p of leute) await p.evaluate(() => Coup.sim.geheZu(18, 8));
+  pruefe(await alle(leute, () => Coup.sim.ende?.sieg, null, 9000), 'Sieg bei allen'); pruefe(await alle(leute, () => { const s = JSON.parse(localStorage.getItem('derGrosseCoup.v1')); return !s.lauf && !Object.keys(s.rekorde || {}).length && !Object.keys(s.erfolge || {}).length; }), 'nichts gespeichert');
+  pruefe(!fehler.length, `keine Fehler in der Konsole${fehler.length ? `:\n${[...new Set(fehler)].slice(0, 5).join('\n')}` : ''}`); await browser.close(); process.exit();
+}
 // In der Lobby darf der Tab gewechselt werden
 await anna.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; });
 pruefe(await anna.evaluate(() => Coup.party.active), 'Tabwechsel in der Lobby trennt nicht');

@@ -1,6 +1,6 @@
 # Der große Coup
 
-3D-Schleichspiel von Fast-Shift_J Studios, allein oder mit bis zu vier Leuten.
+3D-Schleichspiel von Fast-Shift_J Studios, allein oder mit bis zu vier Leuten. Zwei Orte (Museum Valpurna, Casino-Schiff MS Raffke), acht Figuren, eine kleine Geschichte, Erfolge und jeden Tag eine neue Aufgabe.
 
 Allein spielen: `index.html` im Browser öffnen genügt. Zusammen spielen braucht den Cloudflare-Worker, deshalb geht es nicht auf GitHub Pages und nicht direkt aus der Datei.
 
@@ -13,9 +13,11 @@ Allein spielen: `index.html` im Browser öffnen genügt. Zusammen spielen brauch
 
 ## Aufbau
 
-- `js/karte.js` – Grundriss, Räume, Türen, Beute, Wachrunden, Team, Schichten
+- `js/karte.js` – Grundriss des Museums, Räume, Türen, Beute, Wachrunden, Team, Schichten
+- `js/schiff.js` – dasselbe für das Schiff. Ein weiterer Ort wäre eine weitere Datei dieser Art
+- `js/geschichte.js` – Comic-Szenen, Erfolge, Tagesaufgabe, Freischaltungen
 - `js/sim.js` – Spielregeln ohne Grafik (Sicht, Gehör, Spuren, Alarm, Sterne, Spielstand, Begleiter)
-- `js/figuren.js`, `js/welt.js` – Comic-Modelle und 3D-Darstellung (three.js r160, liegt in `js/lib`)
+- `js/figuren.js`, `js/schiffbau.js`, `js/welt.js` – Comic-Modelle und 3D-Darstellung (three.js r160, liegt in `js/lib`)
 - `js/plan.js`, `js/spiel.js` – Grundriss, Menüs, Eingaben, Speichern
 - `js/gruppe.js` – Lobby: Raum, Einladung, Figurenwahl
 - `js/ton.js` – Musik und Geräusche, im Browser erzeugt
@@ -34,10 +36,14 @@ Allein spielen: `index.html` im Browser öffnen genügt. Zusammen spielen brauch
 - Ein gemeinsamer Coup pausiert nicht und wird nicht gespeichert.
 - Wer etwas am Nachrichtenformat ändert, erhöht `PROTOCOL` in `js/net/codec.js`.
 
+## Spielstand
+
+Liegt im Browser unter `derGrosseCoup.v1`. Ältere Stände laden weiter: Neue Felder werden ergänzt, die Rekorde des Museums behalten ihre Fächer 0, 1, 2, das Schiff bekommt `schiff0` bis `schiff2`.
+
 ## Tests
 
     npm test                              # Regeln und Netz ohne Browser
     npm run dev                           # in einem zweiten Terminal
-    npm run test:browser -- ws            # ebenso: http, poll, gemischt, vier
+    npm run test:browser -- ws            # ebenso: http, poll, gemischt, vier, schiff
 
 `test:browser` braucht Playwright (`npm i -g playwright`, dann `npx playwright install chromium`).

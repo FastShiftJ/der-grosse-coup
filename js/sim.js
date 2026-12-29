@@ -12,6 +12,7 @@ const TEMPO = { schleich: 1.55, geh: 2.7, renn: 4.5 };
 const RADIUS = .27, GITTER_NACH = 25;
 const STERNZEIT = [600, 390, 240];                                    // 1, 2, 3 Sterne
 const STERNBEUTE = [150000, 450000, 800000];
+/* Allein läuft die Zeit am Schloss auf 40 %, dafür drehen die Walzen doppelt so schnell */
 const WALZE = { zeichen: 6, tempo: [1.5, 1.9, 2.3], klick: .55 };   // Walzenschloss: Zeichen je Umlauf, Zeichen je Sekunde. Zeichen 0 ist das Schwein
 const BLIND = new Set(['schlaf', 'kuschel']);                         // Wachen, die gerade nichts sehen
 
@@ -64,7 +65,7 @@ class Sim {
     const a = this.aktiv, da = m => m && m.zustand !== 'raus'; if (!this.mehr || da(a)) return a;
     return da(this.team[this.schauNr]) ? this.team[this.schauNr] : this.team.find(m => m.spieler != null && da(m)) || this.team.find(da) || a;
   }
-  melde(typ, d) { this.stat[typ] = (this.stat[typ] || 0) + 1; this.ereignisse.push(this.fuer == null ? { typ, ...d } : { typ, ...d, von: this.fuer }); }
+  melde(typ, d) { this.stat[typ] = (this.stat[typ] || 0) + 1; if (d?.rein) this.stat.rein = (this.stat.rein || 0) + 1; this.ereignisse.push(this.fuer == null ? { typ, ...d } : { typ, ...d, von: this.fuer }); }
   /* Führt f im Namen von m aus, damit Hinweise bei der richtigen Person landen */
   als(m, f) { const v = this.fuer; this.fuer = m.nr; try { return f(); } finally { this.fuer = v; } }
   gesteuert(m) { return this.mehr ? m.spieler != null : m === this.aktiv; }
@@ -485,7 +486,7 @@ class Sim {
   }
   tresorAuf() { const t = this.tresorTuer; t.zu = false; this.melde('tresor', { x: t.x, z: t.z }); }
   /* Walzenschloss: Stand der Walze i zur Zeit t in Zeichen, 0 = Schwein in der Mitte */
-  walzeBei(i, t = this.zeit) { if (this.walzen[i]) return 0; const n = WALZE.zeichen; return (((t * WALZE.tempo[i] * (this.hat('klick') ? WALZE.klick : 1) + this.walzPhase[i]) % n) + n) % n; }
+  walzeBei(i, t = this.zeit) { if (this.walzen[i]) return 0; const n = WALZE.zeichen; return (((t * WALZE.tempo[i] * (this.mehr ? 1 : 2) * (this.hat('klick') ? WALZE.klick : 1) + this.walzPhase[i]) % n) + n) % n; }
   /* Hält Walze i an. Ergebnis: 'treffer', 'auf', 'daneben' oder 'laut' */
   walzeStopp(i, t = this.zeit) {
     if (this.walzen[i] || !this.tresorTuer.zu) return 'treffer';

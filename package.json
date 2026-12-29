@@ -1,6 +1,6 @@
 {
   "name": "der-grosse-coup",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,7 @@
     "dev": "npm run build && wrangler dev --local",
     "deploy": "npm run build && wrangler deploy",
     "check": "tsc -p worker/tsconfig.json",
-    "test": "node tests/actions.mjs && node tests/multiplayer.mjs",
+    "test": "node tests/actions.mjs && node tests/fortschritt.mjs && node tests/multiplayer.mjs && node tests/multiplayer.mjs 1 3 ws schiff",
     "test:browser": "node tests/browser.mjs"
   },
   "devDependencies": {

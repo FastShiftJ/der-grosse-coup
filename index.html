@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Der große Coup</title>
-<meta name="claude:search" content="Ein 3D-Schleichspiel von schräg oben im Comic-Stil, auf Deutsch. Man plant einen Einbruch in ein erfundenes Museum, wählt drei von sechs Teammitgliedern oder spielt online mit bis zu vier Leuten und einen Eingang, trickst Wachen, Kameras und Laser aus, knackt einen Tresor und stiehlt einen riesigen Diamanten. Ohne Waffen. Petrolfarbene Nacht, oranger Akzent, Sterne für Zeit, Beute und Unsichtbarkeit. Heist- und Stealth-Game für Tastatur, Maus und Touch.">
+<meta name="claude:search" content="Ein 3D-Schleichspiel von schräg oben im Comic-Stil, auf Deutsch. Man plant Einbrüche in ein erfundenes Museum und auf ein Casino-Schiff, wählt drei von acht Teammitgliedern oder spielt online mit bis zu vier Leuten, trickst Wachen, Kameras und Laser aus und knackt Tresore. Mit kleiner Geschichte, Erfolgen und täglicher Aufgabe. Ohne Waffen. Petrolfarbene Nacht, oranger Akzent, Sterne für Zeit, Beute und Unsichtbarkeit. Heist- und Stealth-Game für Tastatur, Maus und Touch.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Rubik:wght@400;500;700;800&display=swap">
 <link rel="stylesheet" href="css/spiel.css">
@@ -20,19 +20,19 @@
   <div class="titelblock">
     <p class="studio">Fast-Shift_J Studios zeigt</p>
     <h1>Der große Coup</h1>
-    <p class="vorspann">Drei Leute, ein Museum, ein Diamant so groß wie ein Medizinball. Ohne Waffen, nur mit Tricks.</p>
+    <p class="vorspann">Ein Museum, ein Casino-Schiff und ein Mops. Ohne Waffen, nur mit Tricks.</p>
     <nav>
       <button id="weiterspielen" class="haupt" hidden>Einbruch fortsetzen</button>
       <button id="neu" class="haupt">Coup planen</button>
-      <button id="gemeinsam">Zusammen einbrechen</button>
-      <div class="reihe"><button id="tHilfe">So geht’s</button><button id="tEinst">Einstellungen</button></div>
+      <div class="reihe"><button id="tTag">Tagesaufgabe</button><button id="gemeinsam">Zusammen spielen</button></div>
+      <div class="reihe klein"><button id="tAlbum">Album</button><button id="tHilfe">So geht’s</button><button id="tEinst">Einstellungen</button></div>
     </nav>
     <p id="rekord" class="rekord"></p>
   </div>
 </section>
 
 <section id="planung" class="seite">
-  <header><button id="pZurueck" class="rund" aria-label="Zurück zum Titel"></button><h2>Der Plan</h2><div id="schichten" class="wahl" role="radiogroup" aria-label="Schwierigkeit"></div></header>
+  <header><button id="pZurueck" class="rund" aria-label="Zurück zum Titel"></button><h2>Der Plan</h2><div id="orte" class="wahl" role="radiogroup" aria-label="Ort"></div><div id="schichten" class="wahl" role="radiogroup" aria-label="Schwierigkeit"></div></header>
   <div class="plantisch">
     <div class="papier"><div id="grundriss"></div>
       <div id="eingaenge" class="eingaenge" role="radiogroup" aria-label="Eingang"></div>
@@ -43,7 +43,7 @@
 </section>
 
 <section id="gruppe" class="seite">
-  <header><button id="gZurueck" class="rund" aria-label="Zurück"></button><h2>Die Bande</h2><div id="gSchichten" class="wahl" role="radiogroup" aria-label="Schwierigkeit"></div></header>
+  <header><button id="gZurueck" class="rund" aria-label="Zurück"></button><h2>Die Bande</h2><div id="gOrte" class="wahl" role="radiogroup" aria-label="Ort"></div><div id="gSchichten" class="wahl" role="radiogroup" aria-label="Schwierigkeit"></div></header>
   <div id="gEintritt"><div class="tafel">
     <label for="gName">Dein Name<input id="gName" class="feld" type="text" maxlength="16" placeholder="Spieler" autocomplete="nickname"></label>
     <button id="gErstellen" class="haupt">Raum eröffnen</button>
@@ -82,7 +82,10 @@
 </section>
 
 <section id="codefeld" class="blende"><div class="tafel"><h2>Türcode</h2><p id="codehinweis"></p><output id="codeanzeige"></output><div id="codetasten"></div><button class="zu">Zurück</button></div></section>
-<section id="tresorfeld" class="blende"><div class="tafel breit"><h2>Die Tresortür</h2><p id="tresorhinweis"></p><div class="tresor"><svg id="ringe" viewBox="-110 -118 220 228" role="img" aria-label="Drei Tresorringe"></svg><div id="ringtasten"></div></div><button class="zu">Zurück</button></div></section>
+<section id="tresorfeld" class="blende"><div class="tafel breit"><h2 id="tresortitel">Die Tresortür</h2><p id="tresorhinweis"></p><div id="walzen" hidden></div><div class="tresor" id="ringfeld"><svg id="ringe" viewBox="-110 -118 220 228" role="img" aria-label="Drei Tresorringe"></svg><div id="ringtasten"></div></div><button class="zu">Zurück</button></div></section>
+<section id="szene" class="blende"><div class="comic"><p class="kapitel"><span id="szTitel"></span><button id="szUeber">Überspringen</button></p><div id="szBild" class="panel"></div><button id="szWeiter" class="haupt">Weiter</button></div></section>
+<section id="tagesblatt" class="blende"><div class="tafel"><h2>Tagesaufgabe</h2><p id="tgKopf"></p><div id="tgTeam"></div><p id="tgText" class="auftrag"></p><p id="tgSerie"></p><button id="tgLos" class="haupt">Einbrechen</button><button class="zu">Zurück</button></div></section>
+<section id="album" class="blende"><div class="tafel breit"><h2>Album</h2><p id="alZahl"></p><div class="hilfe"><div id="alErfolge"></div><div><h3>Die Geschichte</h3><div id="alSzenen"></div></div></div><button class="zu haupt">Schließen</button></div></section>
 <section id="planblick" class="blende"><div class="papier gross"><h2>Grundriss</h2><div id="planbild"></div><p id="planblickinfo" class="planinfo"></p><button class="zu haupt">Weiter</button></div></section>
 <section id="pause" class="blende"><div class="tafel"><h2 id="pTitel">Pause</h2><p id="pText">Dein Stand ist gesichert.</p><button id="zWeiter" class="haupt">Weiter</button><button id="zPlan">Plan ansehen</button><button id="zHilfe">So geht’s</button><button id="zEinst">Einstellungen</button><button id="zNeu">Neu beginnen</button><button id="zTitel">Zum Titel</button></div></section>
 <section id="einstellungen" class="blende"><div class="tafel"><h2>Einstellungen</h2>
@@ -90,13 +93,16 @@
   <label for="eStumm" class="schalter">Ton ganz aus<input id="eStumm" type="checkbox"></label><label for="eSparsam" class="schalter">Sparsame Grafik<input id="eSparsam" type="checkbox"></label><label for="eTipps" class="schalter">Tipps im Spiel<input id="eTipps" type="checkbox"></label>
   <button id="eLoeschen">Fortschritt löschen</button><button class="zu haupt">Fertig</button></div></section>
 <section id="hilfe" class="blende"><div class="tafel breit"><h2>So geht’s</h2><div class="hilfe" id="hilfetext"></div><button class="zu haupt">Verstanden</button></div></section>
-<section id="ergebnis" class="blende"><article class="zeitung"><p class="kopf"><span>Der Valpurner Bote</span><span id="zAusgabe"></span></p><h2 id="zSchlag"></h2><div id="zBild"></div><p id="zText"></p><div id="zSterne"></div><p id="zRekord"></p><div class="reihe"><button id="rNochmal" class="haupt">Nochmal</button><button id="rPlan">Neuer Plan</button><button id="rTitel">Zum Titel</button></div></article></section>
+<section id="ergebnis" class="blende"><article class="zeitung"><p class="kopf"><span>Der Valpurner Bote</span><span id="zAusgabe"></span></p><h2 id="zSchlag"></h2><div id="zBild"></div><p id="zText"></p><div id="zSterne"></div><div id="zErfolge"></div><p id="zRekord"></p><div class="reihe"><button id="rNochmal" class="haupt">Nochmal</button><button id="rPlan">Neuer Plan</button><button id="rTitel">Zum Titel</button></div></article></section>
 
 <script src="js/lib/three.min.js"></script>
 <script src="js/karte.js"></script>
+<script src="js/schiff.js"></script>
 <script src="js/sim.js"></script>
+<script src="js/geschichte.js"></script>
 <script src="js/ton.js"></script>
 <script src="js/figuren.js"></script>
+<script src="js/schiffbau.js"></script>
 <script src="js/welt.js"></script>
 <script src="js/plan.js"></script>
 <script src="js/core/emitter.js"></script>

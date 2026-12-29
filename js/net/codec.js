@@ -1,19 +1,19 @@
 // Übertragungsformat: Der Stand des Coups als kleine Blöcke. Verschickt werden nur Blöcke, die sich geändert haben.
 //   f0… Weg der Teamfiguren    m0… ihr Zustand      e0… Aufmerksamkeit    g0… Wachen    k0… Kameras
-//   t0… Türen    l0… Laser     b Beute    d Dinge   r Tresorringe    s Abschaltzeiten    z Merker    A Alarm    a Affen    x Ergebnis
+//   t0… Türen    l0… Laser     b Beute    d Dinge   r Tresorringe    w Walzen    q0… Saugroboter    s Abschaltzeiten    z Merker    A Alarm    a Affen    x Ergebnis
 // Laufende Zeiten stehen als Endzeitpunkt darin. So ändern sie sich nicht in jeder Meldung.
 (() => {
 const Coup = globalThis.Coup, K = Coup.Karte, { winkelDiff } = Coup;
 
 /** Muss bei Gastgeber und Mitspielern gleich sein. Bei jeder Änderung am Protokoll erhöhen. */
-const PROTOCOL = 1;
-/** Kurzfassung der Museumsversion: Unterschiedliche Stände würden Türen und Beute vertauschen. */
-const MARKE = [PROTOCOL, ...['raeume', 'tueren', 'beute', 'dinge', 'verstecke', 'schaechte', 'kameras', 'laser', 'wachen', 'eingaenge', 'team'].map((k) => K[k].length)].join('.');
+const PROTOCOL = 2;
+/** Kurzfassung aller Orte: Unterschiedliche Stände würden Türen und Beute vertauschen. */
+const MARKE = [PROTOCOL, K.team.length, ...Coup.Orte.flatMap((o) => ['raeume', 'tueren', 'beute', 'dinge', 'verstecke', 'schaechte', 'kameras', 'laser', 'wachen', 'roboter', 'eingaenge'].map((k) => Coup.karteVon(o)[k].length))].join('.');
 
 const ZUSTAND = ['frei', 'versteckt', 'decke', 'schacht', 'gefangen', 'raus'];
-const WACHE = ['runde', 'neugierig', 'spur', 'suche', 'jagd'];
+const WACHE = ['runde', 'neugierig', 'spur', 'suche', 'jagd', 'schlaf', 'kuschel'];
 const MERKER = ['hatSchluessel', 'hatReplik', 'kenntCode', 'diamantWeg', 'tauschOk', 'gitterZu'];
-const PAUSEN = ['stromAus', 'pultAus', 'plattenAus', 'sperre'];
+const PAUSEN = ['stromAus', 'pultAus', 'plattenAus', 'sperre', 'horn'];
 
 const int = Math.round, zehntel = (v) => Math.round(v * 10) / 10;
 const winkel = (w) => int(winkelDiff(w, 0) * 100);
@@ -44,8 +44,10 @@ function stand(S) {
   S.tueren.forEach((t, i) => { aus[`t${i}`] = [t.zu ? 1 : 0, ende(t.keil)]; });
   S.laser.forEach((l, i) => { aus[`l${i}`] = ende(l.gehackt); });
   aus.b = S.beute.map((b) => (b.weg ? 1 : 0)).join('');
-  aus.d = S.dinge.map((d) => [d.weg ? 1 : 0, ende(d.t)]);
+  aus.d = S.dinge.map((d) => [d.weg ? 1 : 0, ende(d.t), ende(d.cd)]);
   aus.r = S.ringe;
+  aus.w = S.walzen;
+  S.roboter.forEach((q, i) => { aus[`q${i}`] = [int(q.x * 100), int(q.z * 100), winkel(q.blick), ende(q.aus), ende(q.ruf), ende(q.warte)]; });
   aus.s = PAUSEN.map((k) => ende(S[k]));
   aus.z = [...MERKER.map((k) => (S[k] ? 1 : 0)), S.wachsam, S.gesichtet, S.fehlversuche];
   aus.A = S.alarm ? [ende(S.alarm.rest), S.alarm.ganz, zehntel(S.zeit - S.alarm.t), S.alarm.grund] : 0;

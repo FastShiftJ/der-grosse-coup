@@ -11,17 +11,18 @@ const setz = (el, html) => { if (el.dataset.h !== html) { el.dataset.h = html; e
 function zeichne() {
   if (Coup.seite() !== 'gruppe') return;
   const an = party.active && !!party.options, zu = vermittler === false;
-  $('gEintritt').hidden = an; $('gRaum').hidden = !an; $('gruppe').querySelector('footer').hidden = !an; $('gSchichten').hidden = !an;
+  $('gEintritt').hidden = an; $('gRaum').hidden = !an; $('gruppe').querySelector('footer').hidden = !an; $('gSchichten').hidden = $('gOrte').hidden = !an;
   $('gErstellen').textContent = party.busy === 'host' ? 'Raum wird eröffnet …' : 'Raum eröffnen'; $('gBeitreten').textContent = party.busy === 'join' ? 'Verbinde …' : 'Beitreten';
   $('gErstellen').disabled = $('gBeitreten').disabled = !!party.busy || zu || (party.active && !an);
   $('gFehler').textContent = party.error || (zu ? 'Hier läuft kein Vermittler. Zusammen spielen geht nur auf der Adresse, auf der auch der Cloudflare-Worker läuft. Allein kannst du überall einbrechen.' : '');
   if (!an) { if (party.lastCode && !$('gCode').value) $('gCode').value = party.lastCode; return; }
   const { options: o, players } = party, team = party.team, ich = players.find(p => p.id === party.id), fest = host() ? '' : 'disabled';
   setz($('gSchichten'), K.schichten.map(s => `<button role="radio" ${fest} aria-checked="${s.id === o.schicht}" data-s="${s.id}">${['Ruhig', 'Normal', 'Profi'][s.id]}</button>`).join(''));
-  setz($('gPlan'), Coup.planSvg({ schicht: o.schicht, eingang: o.eingang, team, raum: raumWahl }));
-  setz($('gEingaenge'), K.eingaenge.map(e => `<button role="radio" ${fest} aria-checked="${e.id === o.eingang}" data-e="${e.id}">${e.name}</button>`).join(''));
-  const e = K.eingaenge.find(q => q.id === o.eingang), r = K.raeume.find(q => q.id === raumWahl);
-  setz($('gInfo'), r ? `<b>${r.name}.</b> ${r.info}` : `<b>${e.name}, ${e.raum}.</b> ${e.plus} ${e.minus}<br>${K.schichten[o.schicht].kurz}.`);
+  const O = Coup.karteVon(o.ort); setz($('gOrte'), Coup.Orte.map(q => `<button role="radio" ${fest} aria-checked="${q === O.id}" data-o="${q}">${Coup.karteVon(q).kurz}</button>`).join(''));
+  setz($('gPlan'), Coup.planSvg({ ort: o.ort, schicht: o.schicht, eingang: o.eingang, team, raum: raumWahl }));
+  setz($('gEingaenge'), O.eingaenge.map(e => `<button role="radio" ${fest} aria-checked="${e.id === o.eingang}" data-e="${e.id}">${e.name}</button>`).join(''));
+  const e = O.eingaenge.find(q => q.id === o.eingang), r = O.raeume.find(q => q.id === raumWahl);
+  setz($('gInfo'), r ? `<b>${r.name}.</b> ${r.info}` : `<b>${e.name}, ${e.raum}.</b> ${e.plus} ${e.minus}<br>${O.schichtText[o.schicht]}.`);
   $('gRaumcode').textContent = party.code; $('gLinkfeld').value = party.link;
   setz($('gKarten'), K.team.map(t => {
     const p = players.find(q => q.figur === t.id), bot = !p && team.includes(t.id);
@@ -39,11 +40,12 @@ const klick = (id, f) => $(id).addEventListener('click', e => { Ton.an(); Ton.sp
 const knopfIn = (id, attr, f) => klick(id, e => { const b = e.target.closest(`[data-${attr}]`); if (b && !b.disabled) f(b.dataset[attr]); });
 $('gZurueck').innerHTML = Coup.ikon('zurueck');
 for (const id of ['gName', 'gName2']) $(id).addEventListener('input', e => { const name = e.target.value.slice(0, 16); for (const q of ['gName', 'gName2']) if (q !== id) $(q).value = name; Coup.einst.name = name; Coup.sichern(); party.updateMe({ name }); });
-klick('gErstellen', () => { hinweis = ''; party.host({ eingang: Coup.wahl.eingang, schicht: Coup.wahl.schicht }); });
+klick('gErstellen', () => { hinweis = ''; party.host({ ort: Coup.wahl.ort, eingang: Coup.wahl.eingang, schicht: Coup.wahl.schicht }); });
 $('gForm').addEventListener('submit', e => { e.preventDefault(); Ton.an(); const c = Netz.cleanCode($('gCode').value); hinweis = ''; if (c.length < 4) { party.error = 'Ein Raumcode hat vier Zeichen.'; zeichne(); } else party.join(c); });
 $('gCode').addEventListener('input', e => { e.target.value = Netz.cleanCode(e.target.value); });
 klick('gZurueck', () => { verlassen(); });
 knopfIn('gSchichten', 's', s => { if (host()) party.setOption('schicht', +s); });
+knopfIn('gOrte', 'o', o => { raumWahl = null; if (host()) party.setOption('ort', o); });
 knopfIn('gEingaenge', 'e', e => { raumWahl = null; if (host()) party.setOption('eingang', e); });
 $('gPlan').addEventListener('click', e => { const q = e.target.closest('[data-ein]'), r = e.target.closest('[data-raum]'); if (q && host()) { raumWahl = null; party.setOption('eingang', q.dataset.ein); } else if (r) { raumWahl = raumWahl === r.dataset.raum ? null : r.dataset.raum; zeichne(); } });
 knopfIn('gKarten', 't', t => { steck = null; party.updateMe({ figur: t }); });

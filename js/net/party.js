@@ -8,15 +8,18 @@ const Coup = globalThis.Coup, K = Coup.Karte, { Emitter, HostRoom, ClientRoom, H
 const SILENT_PEER = 25;          // Sekunden ohne Lebenszeichen, nach denen ein Mitspieler als gegangen gilt
 const SILENT_HOST = 20;
 const GROESSE = 4;               // Figuren im Team; freie Plätze übernimmt der Rechner
-const ERSATZ = ['pixel', 'klick', 'tamtam', 'gecko', 'turbo', 'maske'];
+const ERSATZ = ['pixel', 'klick', 'tamtam', 'gecko', 'turbo', 'maske', 'mops', 'abra'];
 const VERSION_TEXT = 'Eure Spielversionen unterscheiden sich. Ladet beide die Seite neu und versucht es noch einmal.';
 
 const cleanName = (n) => String(n ?? '').replace(/[\p{C}]/gu, '').trim().slice(0, 16) || 'Spieler';
 const kennt = (id) => K.team.some((t) => t.id === id);
 
-/** Das Team eines Coups: erst die Menschen in ihrer Reihenfolge, dann Begleiter. Fürs Oberlicht muss Gecko dabei sein. */
-function besetzung(players, eingang) {
-  const team = players.map((p) => p.figur), nur = K.eingaenge.find((e) => e.id === eingang)?.nur;
+/** Figur, ohne die der gewählte Eingang nicht geht. */
+const nurFuer = (o) => o && Coup.karteVon(o.ort).eingaenge.find((e) => e.id === o.eingang)?.nur;
+
+/** Das Team eines Coups: erst die Menschen in ihrer Reihenfolge, dann Begleiter. Für Oberlicht und Ankerkette muss Gecko dabei sein. */
+function besetzung(players, options) {
+  const team = players.map((p) => p.figur), nur = nurFuer(options);
   for (const id of nur ? [nur, ...ERSATZ] : ERSATZ) if (team.length < GROESSE && !team.includes(id)) team.push(id);
   return team;
 }
@@ -36,7 +39,7 @@ class Party extends Emitter {
     this.busy = null;            // 'host' | 'join' während des Verbindungsaufbaus
     this.room = null;
     this.players = [];           // [{ id, name, figur }], Gastgeber zuerst
-    this.options = null;         // { eingang, schicht }
+    this.options = null;         // { ort, eingang, schicht }
     this.running = false;
     this.session = null;
   }
@@ -46,11 +49,11 @@ class Party extends Emitter {
   get id() { return this.room?.id ?? 0; }
   get link() { return `${location.origin}${location.pathname}?room=${this.code}`; }
   get others() { return this.players.filter((p) => p.id !== this.id); }
-  get team() { return besetzung(this.players, this.options?.eingang); }
+  get team() { return besetzung(this.players, this.options); }
   /** Warum der Gastgeber gerade nicht starten kann, sonst ''. */
   get hindernis() {
-    const nur = K.eingaenge.find((e) => e.id === this.options?.eingang)?.nur;
-    return nur && !this.team.includes(nur) ? 'Durchs Oberlicht kommt ihr nur, wenn jemand Gecko spielt.' : '';
+    const nur = nurFuer(this.options);
+    return nur && !this.team.includes(nur) ? 'Hier kommt ihr nur hinein, wenn jemand Gecko spielt.' : '';
   }
 
   // ---------------------------------------------------------------- Verbindung
@@ -134,6 +137,7 @@ class Party extends Emitter {
 
   setOption(name, value) {
     this.options[name] = value;
+    if (name === 'ort') this.options.eingang = Coup.karteVon(value).eingaenge[0].id;
     this._share();
   }
 
@@ -208,7 +212,7 @@ class Party extends Emitter {
   /** Startet einen Coup für alle im Raum. */
   launch() {
     const { room } = this, ids = this.others.map((p) => p.id);
-    const sim = new Coup.Sim({ team: this.team, eingang: this.options.eingang, schicht: this.options.schicht, mehr: true });
+    const sim = new Coup.Sim({ team: this.team, ort: this.options.ort, eingang: this.options.eingang, schicht: this.options.schicht, mehr: true });
     this.running = true;
     this.session = new HostSession(sim, ids, (id, text) => room.sendText(id, text));
     this.emit('start', { session: this.session });
